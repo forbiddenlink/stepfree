@@ -28,9 +28,9 @@ export function RouteStrip(): React.JSX.Element {
     <section aria-labelledby="sample-trip" className="border-2 border-foreground">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 bg-foreground px-4 py-2 text-background">
         <h2 id="sample-trip" className="text-sm font-extrabold uppercase tracking-wider">
-          Sample trip: {SAMPLE_LEG.from} to {SAMPLE_LEG.to}
+          Example trip: {SAMPLE_LEG.from} to {SAMPLE_LEG.to}
         </h2>
-        <p className="text-sm font-semibold">Equipment list snapshot, not live status</p>
+        <p className="text-sm font-semibold">Example only: equipment list, not current outages</p>
       </div>
 
       <ol className="grid gap-0 p-4 md:grid-cols-3 md:gap-0 md:p-6">
@@ -65,8 +65,8 @@ export function RouteStrip(): React.JSX.Element {
         ))}
       </ol>
       <p className="border-t-2 border-foreground px-4 py-3 text-sm text-muted md:px-6">
-        Equipment numbers and descriptions come from the MTA elevator list in this repo. Ask below for the live answer
-        with current outages. A route is a candidate: the data does not describe passages between platforms.
+        Equipment numbers and descriptions come from the MTA elevator list in this repo. Ask for your own trip to get an
+        answer checked against current outages. A route is a candidate: the data does not describe passages between platforms.
       </p>
     </section>
   );
