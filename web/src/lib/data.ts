@@ -1,5 +1,6 @@
 import {createClient} from '@sanity/client'
 import type {Complex, EquipmentInfo, Outage} from './graph'
+import {REFUSE_AFTER_MS, FUTURE_TOLERANCE_MS} from './freshness'
 
 // Public dataset: anonymous reads. Bypass the CDN for current outage status.
 export const sanity = createClient({
@@ -17,6 +18,10 @@ const GRAPH_QUERY = `*[_type == "stationComplex"]{
     direction, "to": complex->complexId, "lines": lines[]->code
   }, [])
 }`
+
+// Last successful ingest run; falls back to the newest outage sighting for runs before the record existed.
+export const OUTAGE_INGEST_QUERY =
+  'coalesce(*[_id == "ingestrun-outages"][0].finishedAt, *[_type == "outage" && defined(lastSeenAt)] | order(lastSeenAt desc)[0].lastSeenAt)'
 
 // Only accessible elevators matter for step-free travel.
 const OUTAGE_QUERY = `*[_type == "outage" && status in ["active", "upcoming"]
@@ -59,13 +64,10 @@ export async function loadNetwork(): Promise<{
     sanity.fetch<Outage[]>(OUTAGE_QUERY),
     // No catch: without elevator data every route would look impossible, which is a failure, not an answer.
     sanity.fetch<EquipmentInfo[]>(EQUIPMENT_QUERY),
-    // Last successful ingest run; falls back to the newest outage sighting for runs before the record existed.
-    sanity.fetch<string | null>(
-      'coalesce(*[_id == "ingestrun-outages"][0].finishedAt, *[_type == "outage" && defined(lastSeenAt)] | order(lastSeenAt desc)[0].lastSeenAt)',
-    ),
+    sanity.fetch<string | null>(OUTAGE_INGEST_QUERY),
   ])
   const age = sourceUpdatedAt ? Date.now() - Date.parse(sourceUpdatedAt) : NaN
-  if (!Number.isFinite(age) || age > 60 * 60_000 || age < -5 * 60_000) {
+  if (!Number.isFinite(age) || age > REFUSE_AFTER_MS || age < -FUTURE_TOLERANCE_MS) {
     throw new Error('Current outage data is unavailable or more than an hour old. Check mta.info/elevators before planning a trip.')
   }
   return {complexes: complexes.map((c) => ({...c, name: cleanStationName(c.name)})), outages, equipment: equipment ?? [], fetchedAt: new Date().toISOString(), sourceUpdatedAt: sourceUpdatedAt!}
