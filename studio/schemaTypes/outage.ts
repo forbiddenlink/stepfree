@@ -8,7 +8,7 @@ export const outage = defineType({
   type: 'document',
   description:
     'One elevator/escalator outage from the live MTA feed. Current and upcoming outages come from the ' +
-    'feed; resolvedAt is set when an outage disappears from it, which builds per-outage history.',
+    'feed; resolvedAt is set when an outage disappears from it, which builds per-outage history. Resolved outages are deleted after 30 days.',
   fields: [
     defineField({
       name: 'equipment',

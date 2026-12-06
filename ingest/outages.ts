@@ -1,6 +1,8 @@
 // Runs every 15 minutes (GitHub Actions). Idempotent: deterministic _ids, createIfNotExists + patch.
-// Outages that vanish from the feed are marked resolved, which builds per-outage history over time.
+// Outages that vanish from the feed are marked resolved, which keeps 30 days of per-outage history.
 import {FEEDS, equipmentId, getJson, nyLocalToIso, sanity, validateOutageFeed} from './lib'
+
+const RESOLVED_RETENTION_DAYS = 30
 
 async function main(): Promise<void> {
   const client = sanity()
@@ -9,6 +11,14 @@ async function main(): Promise<void> {
   const knownEquipment = new Set<string>(await client.fetch('*[_type == "equipment"].equipmentNo'))
   // Validate every row before building mutations: a broken snapshot must never mass-resolve outages.
   validateOutageFeed(feed, knownEquipment)
+  // Resolved outages are kept for 30 days of history, then deleted. Without this they piled up until
+  // the dataset hit the plan's 10,000-document cap and Sanity rejected every write with a 403.
+  // Runs as its own request first, so a full dataset can still free space before the upsert.
+  const cutoff = new Date(Date.parse(now) - RESOLVED_RETENTION_DAYS * 86_400_000).toISOString()
+  await client.delete({
+    query: '*[_type == "outage" && status == "resolved" && resolvedAt < $cutoff]',
+    params: {cutoff},
+  })
   const seen = new Set<string>()
   const tx = client.transaction()
   let skipped = 0
