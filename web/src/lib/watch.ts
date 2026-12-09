@@ -63,20 +63,31 @@ export const _resetPrivacyCache = (): void => {
 }
 
 /**
- * Emails are stored in the `watches` dataset, which must be private. An anonymous read of a private
- * dataset is rejected (401/403); anything else (200 = public, 404/5xx/network error = unknown) means
- * we cannot confirm privacy, so callers must refuse to store a watch. Only a confirmed result is cached.
+ * Emails are stored in the `watches` dataset, which must be private. Sanity answers anonymous queries
+ * to a private dataset with 200 and an empty result, so a probe proves nothing. Instead read the
+ * dataset's aclMode from the project API with the server token and require "private". Any error,
+ * missing token, missing dataset, or other mode means not confirmed, so callers must refuse to store
+ * a watch. Only a confirmed result is cached, briefly. Listing datasets needs a token with
+ * Administrator/Developer-level (manage datasets) permission.
  */
-export async function watchesDatasetIsPrivate(fetchImpl: typeof fetch = fetch): Promise<boolean> {
+export async function watchesDatasetIsPrivate(
+  fetchImpl: typeof fetch = fetch,
+  token: string | undefined = process.env.SANITY_WRITE_TOKEN,
+): Promise<boolean> {
   if (Date.now() < privateUntil) return true
+  if (!token) return false
   try {
-    const url = `https://${PROJECT_ID()}.api.sanity.io/v2026-09-01/data/query/watches?query=${encodeURIComponent('count(*)')}`
-    const res = await fetchImpl(url, {cache: 'no-store', signal: AbortSignal.timeout(5_000)})
-    if (res.status === 401 || res.status === 403) {
-      privateUntil = Date.now() + 60_000
-      return true
-    }
-    return false
+    const res = await fetchImpl(`https://api.sanity.io/v2021-06-07/projects/${PROJECT_ID()}/datasets`, {
+      headers: {Authorization: `Bearer ${token}`},
+      cache: 'no-store',
+      signal: AbortSignal.timeout(5_000),
+    })
+    if (!res.ok) return false
+    const list: unknown = await res.json()
+    const ds = Array.isArray(list) ? (list as {name?: unknown; aclMode?: unknown}[]).find((d) => d?.name === 'watches') : undefined
+    if (ds?.aclMode !== 'private') return false
+    privateUntil = Date.now() + 60_000
+    return true
   } catch {
     return false
   }
