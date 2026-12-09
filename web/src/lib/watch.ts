@@ -52,6 +52,36 @@ export function watchesClient(token: string | undefined = process.env.SANITY_WRI
   })
 }
 
+const PROJECT_ID = (): string => process.env.NEXT_PUBLIC_SANITY_PROJECT_ID ?? '19mt1buh'
+
+/** Sign-up is opt-in: it stays closed until WATCH_SIGNUP_ENABLED=true is set deliberately. */
+export const watchSignupEnabled = (): boolean => process.env.WATCH_SIGNUP_ENABLED === 'true'
+
+let privateUntil = 0
+export const _resetPrivacyCache = (): void => {
+  privateUntil = 0
+}
+
+/**
+ * Emails are stored in the `watches` dataset, which must be private. An anonymous read of a private
+ * dataset is rejected (401/403); anything else (200 = public, 404/5xx/network error = unknown) means
+ * we cannot confirm privacy, so callers must refuse to store a watch. Only a confirmed result is cached.
+ */
+export async function watchesDatasetIsPrivate(fetchImpl: typeof fetch = fetch): Promise<boolean> {
+  if (Date.now() < privateUntil) return true
+  try {
+    const url = `https://${PROJECT_ID()}.api.sanity.io/v2026-09-01/data/query/watches?query=${encodeURIComponent('count(*)')}`
+    const res = await fetchImpl(url, {cache: 'no-store', signal: AbortSignal.timeout(5_000)})
+    if (res.status === 401 || res.status === 403) {
+      privateUntil = Date.now() + 60_000
+      return true
+    }
+    return false
+  } catch {
+    return false
+  }
+}
+
 export const sha256 = (s: string): string => createHash('sha256').update(s).digest('hex')
 export const normalizeEmail = (s: string): string => s.trim().toLowerCase()
 
