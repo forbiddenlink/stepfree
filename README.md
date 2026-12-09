@@ -46,9 +46,9 @@ pnpm check
 Environment variables:
 
 - Ingest and alerts (root `.env.local`, GitHub Actions secrets): `SANITY_PROJECT_ID`, `SANITY_DATASET`, `SANITY_WRITE_TOKEN`, `RESEND_API_KEY`, `STEPFREE_FROM`, `STEPFREE_SITE_URL`
-- Web app (Vercel): `NEXT_PUBLIC_SANITY_PROJECT_ID`, `NEXT_PUBLIC_SANITY_DATASET`, `SANITY_CONTEXT_TOKEN`, `SANITY_WRITE_TOKEN` (private `watches` dataset), `RESEND_API_KEY`, `STEPFREE_FROM`, `STEPFREE_SITE_URL`
+- Web app (Vercel): `NEXT_PUBLIC_SANITY_PROJECT_ID`, `NEXT_PUBLIC_SANITY_DATASET`, `SANITY_CONTEXT_TOKEN`, `SANITY_WRITE_TOKEN`, `DATABASE_URL` (Postgres for route alerts), `RESEND_API_KEY`, `STEPFREE_FROM`, `STEPFREE_SITE_URL`
 - Optional: `STEPFREE_MODEL`, `SANITY_CONTEXT_GROQ_ENDPOINT`, `SANITY_CONTEXT_KB_ENDPOINT`, and `UPSTASH_REDIS_REST_URL` with `UPSTASH_REDIS_REST_TOKEN` (durable rate limits; both must be set, otherwise limits are not shared across instances)
-- Route alerts sign-up is OFF by default: set `WATCH_SIGNUP_ENABLED=true` (Vercel) only after confirming the `watches` dataset is private. Sign-up also refuses at request time unless the Sanity project API reports the `watches` dataset as `aclMode: private`; this needs `SANITY_WRITE_TOKEN` to have permission to list datasets (Administrator or Developer role).
+- Route alerts sign-up is OFF by default and fails closed (503): it needs both `WATCH_SIGNUP_ENABLED=true` and `DATABASE_URL`. Watches live in Postgres, never in Sanity. Create the tables once with `psql "$DATABASE_URL" -f web/migrations/0001_watches.sql`. The notify job (`pnpm notify`) also reads `DATABASE_URL`.
 
 The model runs through Vercel AI Gateway with OIDC, so no model provider key is needed.
 
