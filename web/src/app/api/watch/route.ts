@@ -1,8 +1,9 @@
 import {z} from 'zod'
 import {findStepFreeRoute} from '@/lib/graph'
 import {loadNetwork} from '@/lib/data'
-import {checkWatchIp, limitKeyEmail, readJsonLimited, reserveConfirmation} from '@/lib/limits'
-import {confirmEmail, newTokens, normalizeEmail, sendEmail, sha256, watchesClient, watchesDatasetIsPrivate, watchLink, watchSignupEnabled} from '@/lib/watch'
+import {checkWatchIp, limitKeyEmail, readJsonLimited} from '@/lib/limits'
+import {confirmEmail, newTokens, normalizeEmail, sendEmail, sha256, watchLink, watchSignupEnabled} from '@/lib/watch'
+import {getWatchDb, getWatchStatus, reserveConfirmation, upsertPendingWatch} from '@/lib/watch-store'
 
 const Body = z.object({
   email: z.email().max(254),
@@ -17,10 +18,11 @@ export async function POST(req: Request): Promise<Response> {
   if (!checkWatchIp(req)) {
     return Response.json({ok: false, message: 'Too many requests. Try again later.'}, {status: 429, headers: {'Retry-After': '3600'}})
   }
-  // Fail closed: off by default, and never store an email unless the dataset is confirmed private.
+  // Fail closed: off by default, and never store an email unless sign-up is enabled and Postgres (DATABASE_URL) is configured.
   const closed = {ok: false, message: 'Route alerts are not available right now.'}
   if (!watchSignupEnabled()) return Response.json(closed, {status: 503})
-  if (!(await watchesDatasetIsPrivate())) return Response.json(closed, {status: 503})
+  const db = getWatchDb()
+  if (!db) return Response.json(closed, {status: 503})
   const raw = await readJsonLimited(req, 2_000)
   if (!raw.ok && raw.tooLarge) return Response.json({ok: false, message: 'Request too large.'}, {status: 413})
   const parsed = Body.safeParse(raw.ok ? raw.value : null)
@@ -35,34 +37,28 @@ export async function POST(req: Request): Promise<Response> {
     return Response.json({ok: false, message: 'There is no step-free route to watch between those stations right now.'}, {status: 422})
   }
 
-  const client = watchesClient()
   const emailHash = sha256(email)
   // One watch per address per route: a repeat sign-up re-sends the confirmation instead of duplicating.
-  const _id = `watch-${sha256(`${emailHash}:${fromId}:${toId}`).slice(0, 24)}`
-  const existing = await client.getDocument<{status: string}>(_id)
-  if (existing?.status === 'active') return Response.json(ACCEPTED)
+  const id = `watch-${sha256(`${emailHash}:${fromId}:${toId}`).slice(0, 24)}`
+  if ((await getWatchStatus(db, id)) === 'active') return Response.json(ACCEPTED)
 
-  // Durable abuse limits. The reservation is an atomic compare-and-swap on one ledger doc per
-  // canonical mailbox (a+tag@ and g.mail@gmail.com count as the same inbox), and email is sent only
-  // if it succeeded. Every branch returns ACCEPTED, so the reply never reveals known or throttled.
+  // Durable abuse limits. The reservation is atomic per canonical mailbox (a+tag@ and g.mail@gmail.com
+  // count as the same inbox) and email is sent only if it succeeded. Every branch returns ACCEPTED,
+  // so the reply never reveals known or throttled.
   const now = Date.now()
-  const ledgerId = `sendledger-${sha256(limitKeyEmail(email)).slice(0, 32)}`
-  if ((await reserveConfirmation(client, ledgerId, _id, now)) !== 'send') return Response.json(ACCEPTED)
+  if ((await reserveConfirmation(db, sha256(limitKeyEmail(email)).slice(0, 32), id, now)) !== 'send') return Response.json(ACCEPTED)
 
   const {token, tokenHash, stopToken} = newTokens()
   const watch = {fromId, toId, fromName: byId.get(fromId)!, toName: byId.get(toId)!}
-  await client.createOrReplace({
-    _id,
-    _type: 'watch',
+  await upsertPendingWatch(db, {
+    id,
     ...watch,
     email,
     emailHash,
     tokenHash,
     stopToken,
-    status: 'pending',
     keyComplexes: route.keyComplexes,
     createdAt: new Date(now).toISOString(),
-    notified: [],
   })
   await sendEmail(email, confirmEmail(watch, token), `confirm-${tokenHash}`, watchLink('stop', stopToken))
   return Response.json(ACCEPTED)

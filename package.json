@@ -13,7 +13,8 @@
     "check": "tsc --noEmit && pnpm --dir web typecheck && pnpm --dir web lint && pnpm --dir studio exec tsc --noEmit && pnpm test"
   },
   "dependencies": {
-    "@sanity/client": "^7.27.0"
+    "@sanity/client": "^7.27.0",
+    "postgres": "^4.2.0"
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
