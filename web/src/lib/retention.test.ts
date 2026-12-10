@@ -16,7 +16,8 @@ function fakeClient(docs: Doc[]): PruneClient & {docs: Doc[]; commits: number} {
       const resolved = state.docs.filter((d) => d.status === 'resolved')
       if (query.includes('< $cutoff')) return resolved.filter((d) => when(d) < (params.cutoff as string)).map((d) => d._id) as T
       const keep = resolved.filter((d) => when(d) >= (params.cutoff as string)).sort((a, b) => when(b).localeCompare(when(a)))
-      return keep.slice(params.max as number).map((d) => d._id) as T
+      if (/\[\$\w+\.\.\.\]/.test(query)) throw new Error('GROQ has no open-ended slice')
+      return keep.map((d) => d._id) as T
     },
     transaction() {
       const ids: string[] = []
