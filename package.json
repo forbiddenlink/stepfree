@@ -7,6 +7,7 @@
     "ingest:static": "tsx --env-file=.env.local ingest/static.ts",
     "ingest:outages": "tsx --env-file=.env.local ingest/outages.ts",
     "check:context": "tsx --env-file=.env.local ingest/context-check.ts",
+    "prune:outages": "tsx --env-file=.env.local ingest/prune-outages.ts",
     "notify": "tsx --env-file=.env.local ingest/notify.ts",
     "backfill:names": "tsx --env-file=.env.local ingest/backfill-names.ts",
     "test": "pnpm --dir web test",
