@@ -1,18 +1,17 @@
+import {readFileSync} from 'node:fs'
+import {join} from 'node:path'
+import {PGlite} from '@electric-sql/pglite'
 import {beforeEach, describe, expect, it, vi} from 'vitest'
+import {fromPglite, getWatchStatus, type Db} from '@/lib/watch-store'
 
 const sendEmail = vi.fn(async () => {})
-const createOrReplace = vi.fn(async () => ({}))
-const client = {
-  getDocument: vi.fn(async () => null),
-  createOrReplace,
-  create: vi.fn(async () => ({})),
-  patch: () => ({ifRevisionId: () => ({set: () => ({commit: async () => ({})})}), set: () => ({commit: async () => ({})})}),
-}
-let priv = true
+const state: {db: Db | null} = {db: null}
+vi.mock('@/lib/watch-store', async (orig) => ({
+  ...(await orig<typeof import('@/lib/watch-store')>()),
+  getWatchDb: () => state.db,
+}))
 vi.mock('@/lib/watch', async (orig) => ({
   ...(await orig<typeof import('@/lib/watch')>()),
-  watchesClient: () => client,
-  watchesDatasetIsPrivate: async () => priv,
   sendEmail: (...a: unknown[]) => (sendEmail as (...x: unknown[]) => Promise<void>)(...a),
 }))
 vi.mock('@/lib/data', () => ({
@@ -22,6 +21,7 @@ vi.mock('@/lib/graph', () => ({findStepFreeRoute: () => ({ok: true, keyComplexes
 
 import {POST} from './route'
 
+const MIGRATION = readFileSync(join(__dirname, '../../../../migrations/0001_watches.sql'), 'utf8')
 let n = 0
 const post = (): Promise<Response> =>
   POST(
@@ -31,11 +31,13 @@ const post = (): Promise<Response> =>
       body: JSON.stringify({email: 'g@example.com', fromId: 'A', toId: 'B'}),
     }),
   )
+const rows = async (): Promise<number> => (await state.db!.query('SELECT 1 FROM watches')).length
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.unstubAllEnvs()
-  priv = true
-  createOrReplace.mockClear()
+  const pg = new PGlite()
+  await pg.exec(MIGRATION)
+  state.db = fromPglite(pg)
   sendEmail.mockClear()
 })
 
@@ -43,23 +45,31 @@ describe('POST /api/watch signup guard', () => {
   it('is off by default: 503, nothing stored, nothing sent', async () => {
     const res = await post()
     expect(res.status).toBe(503)
-    expect(createOrReplace).not.toHaveBeenCalled()
+    expect(await rows()).toBe(0)
     expect(sendEmail).not.toHaveBeenCalled()
   })
 
-  it('refuses with 503 and stores nothing when private storage cannot be confirmed', async () => {
+  it('refuses with 503 when WATCH_SIGNUP_ENABLED is anything but "true"', async () => {
+    vi.stubEnv('WATCH_SIGNUP_ENABLED', '1')
+    expect((await post()).status).toBe(503)
+    expect(sendEmail).not.toHaveBeenCalled()
+  })
+
+  it('refuses with 503 and sends nothing when DATABASE_URL is not configured', async () => {
     vi.stubEnv('WATCH_SIGNUP_ENABLED', 'true')
-    priv = false
+    state.db = null
     const res = await post()
     expect(res.status).toBe(503)
-    expect(createOrReplace).not.toHaveBeenCalled()
     expect(sendEmail).not.toHaveBeenCalled()
   })
 
-  it('stores the watch when enabled and the dataset is confirmed private', async () => {
+  it('stores a pending watch and sends the confirmation when enabled and configured', async () => {
     vi.stubEnv('WATCH_SIGNUP_ENABLED', 'true')
     const res = await post()
     expect(res.status).toBe(200)
-    expect(createOrReplace).toHaveBeenCalledTimes(1)
+    expect(await rows()).toBe(1)
+    expect(sendEmail).toHaveBeenCalledTimes(1)
+    const [{id}] = await state.db!.query<{id: string}>('SELECT id FROM watches')
+    expect(await getWatchStatus(state.db!, id!)).toBe('pending')
   })
 })

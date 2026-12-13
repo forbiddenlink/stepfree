@@ -1,21 +1,16 @@
 // Abuse limits for the public API routes.
 //
-// Durable limits (per-email confirmation cap, pending cooldown) live on the watch records in the
-// Sanity `watches` dataset, so they hold across serverless instances. The IP limiter below is
+// Durable limits (per-email confirmation cap, pending cooldown) live in Postgres (watch-store.ts),
+// so they hold across serverless instances. The IP limiter below is
 // in-memory and therefore PER INSTANCE: it blunts a single noisy client, it is not a global cap.
 
 import {Ratelimit} from '@upstash/ratelimit'
 import {Redis} from '@upstash/redis'
 
-const HOUR = 3_600_000
+import {confirmDecision, WATCH_LIMITS, type ConfirmDecision} from './watch-limits'
 
-export const WATCH_LIMITS = {
-  /** Confirmation emails per address per rolling 24h, across every route that address signs up for. */
-  maxConfirmationsPerDay: 3,
-  /** A pending watch is not re-sent a confirmation inside this window. */
-  cooldownMs: HOUR,
-  dayMs: 24 * HOUR,
-}
+export {confirmDecision, WATCH_LIMITS, type ConfirmDecision}
+const HOUR = 3_600_000
 
 export const CHAT_LIMITS = {
   maxMessages: 50,
@@ -30,16 +25,6 @@ export const CHAT_LIMITS = {
   maxRequestsPerDay: 500,
   /** Per-client (IP) ceiling per UTC day, so one client cannot exhaust the global budget. */
   maxRequestsPerClientPerDay: 60,
-}
-
-export type ConfirmDecision = 'send' | 'cooldown' | 'cap'
-
-/** `sentAt`: every confirmation send for this email hash (all routes). `pendingLastSentAt`: last send for THIS pending watch. */
-export function confirmDecision(input: {sentAt: string[]; pendingLastSentAt?: string; now: number}): ConfirmDecision {
-  const {sentAt, pendingLastSentAt, now} = input
-  if (pendingLastSentAt && now - Date.parse(pendingLastSentAt) < WATCH_LIMITS.cooldownMs) return 'cooldown'
-  const recent = sentAt.filter((t) => now - Date.parse(t) < WATCH_LIMITS.dayMs).length
-  return recent >= WATCH_LIMITS.maxConfirmationsPerDay ? 'cap' : 'send'
 }
 
 /** Fixed-window counter keyed by string. Per-instance memory; see the file header. */
@@ -215,45 +200,4 @@ export async function reserveChatSpend(req: Request): Promise<ChatSpend> {
     console.error('durable chat spend counter failed, refusing paid call:', err instanceof Error ? err.message : err)
     return 'unavailable'
   }
-}
-
-type SendEntry = {w: string; t: string}
-type LedgerDoc = {_id: string; _rev: string; sends?: SendEntry[]}
-type LedgerClient = {
-  getDocument: <T>(id: string) => Promise<(T & {_rev: string}) | undefined | null>
-  create: (doc: {_id: string; _type: string; sends: SendEntry[]}) => Promise<unknown>
-  patch: (id: string) => {ifRevisionId: (rev: string) => {set: (v: {sends: SendEntry[]}) => {commit: () => Promise<unknown>}}}
-}
-
-/**
- * Atomically reserves one confirmation send for (email, watch). One ledger doc per canonical email
- * holds every send, and the write is a compare-and-swap: `create` fails if the doc exists and
- * `patch(...).ifRevisionId` fails if anyone wrote since we read. Only a request whose write
- * succeeded gets 'send', so parallel requests cannot all pass the check.
- */
-export async function reserveConfirmation(
-  client: LedgerClient,
-  ledgerId: string,
-  watchId: string,
-  now: number,
-): Promise<ConfirmDecision> {
-  for (let attempt = 0; attempt < 8; attempt++) {
-    const doc = await client.getDocument<LedgerDoc>(ledgerId)
-    const sends = doc?.sends ?? []
-    const pendingLast = sends.filter((e) => e.w === watchId).map((e) => e.t).sort().at(-1)
-    const decision = confirmDecision({sentAt: sends.map((e) => e.t), pendingLastSentAt: pendingLast, now})
-    if (decision !== 'send') return decision
-    const next = [...sends.filter((e) => now - Date.parse(e.t) < WATCH_LIMITS.dayMs), {w: watchId, t: new Date(now).toISOString()}]
-    try {
-      if (doc) await client.patch(ledgerId).ifRevisionId(doc._rev).set({sends: next}).commit()
-      else await client.create({_id: ledgerId, _type: 'watchSendLedger', sends: next})
-      return 'send'
-    } catch (err) {
-      const status = (err as {statusCode?: number}).statusCode
-      if (status !== 409 && status !== 412) throw err
-      // Lost the race: re-read and re-evaluate against the winner's write.
-    }
-  }
-  // Heavy contention is itself abuse. Fail closed: no send.
-  return 'cap'
 }

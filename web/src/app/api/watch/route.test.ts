@@ -1,48 +1,19 @@
+import {readFileSync} from 'node:fs'
+import {join} from 'node:path'
+import {PGlite} from '@electric-sql/pglite'
 import {beforeEach, describe, expect, it, vi} from 'vitest'
+import {fromPglite, type Db} from '@/lib/watch-store'
 
 const sendEmail = vi.fn(async () => {})
-const docs = new Map<string, Record<string, unknown>>()
-const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 0))
-const conflict = (): Error => Object.assign(new Error('conflict'), {statusCode: 409})
-let rev = 0
-// Mimics Sanity: create fails if the doc exists, patch.ifRevisionId fails if the revision moved.
-// The awaits between read and write let parallel requests interleave like real network calls.
-const client = {
-  getDocument: vi.fn(async (id: string) => {
-    await tick()
-    const d = docs.get(id)
-    return d ? structuredClone(d) : null
-  }),
-  createOrReplace: vi.fn(async (d: Record<string, unknown> & {_id: string}) => {
-    await tick()
-    docs.set(d._id, {...d, _rev: String(++rev)})
-    return d
-  }),
-  create: vi.fn(async (d: Record<string, unknown> & {_id: string}) => {
-    await tick()
-    if (docs.has(d._id)) throw conflict()
-    docs.set(d._id, {...d, _rev: String(++rev)})
-    return d
-  }),
-  patch: (id: string) => ({
-    ifRevisionId: (r: string) => ({
-      set: (v: Record<string, unknown>) => ({
-        commit: async () => {
-          await tick()
-          const d = docs.get(id)
-          if (!d || d._rev !== r) throw conflict()
-          docs.set(id, {...d, ...v, _rev: String(++rev)})
-        },
-      }),
-    }),
-  }),
-}
+const state: {db: Db | null} = {db: null}
 
+vi.mock('@/lib/watch-store', async (orig) => ({
+  ...(await orig<typeof import('@/lib/watch-store')>()),
+  getWatchDb: () => state.db,
+}))
 vi.mock('@/lib/watch', async (orig) => ({
   ...(await orig<typeof import('@/lib/watch')>()),
-  watchesClient: () => client,
   watchSignupEnabled: () => true,
-  watchesDatasetIsPrivate: async () => true,
   sendEmail: (...a: unknown[]) => (sendEmail as (...x: unknown[]) => Promise<void>)(...a),
 }))
 vi.mock('@/lib/data', () => ({
@@ -62,8 +33,12 @@ const post = (email: string, fromId = 'A', toId = 'B', addr = `10.0.0.${++ip}`):
     }),
   )
 
-beforeEach(() => {
-  docs.clear()
+const MIGRATION = readFileSync(join(__dirname, '../../../../migrations/0001_watches.sql'), 'utf8')
+
+beforeEach(async () => {
+  const pg = new PGlite()
+  await pg.exec(MIGRATION)
+  state.db = fromPglite(pg)
   sendEmail.mockClear()
   vi.useRealTimers()
 })
