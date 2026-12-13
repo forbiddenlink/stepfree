@@ -2,7 +2,7 @@ import {z} from 'zod'
 import {findStepFreeRoute} from '@/lib/graph'
 import {loadNetwork} from '@/lib/data'
 import {checkWatchIp, limitKeyEmail, readJsonLimited, reserveConfirmation} from '@/lib/limits'
-import {confirmEmail, newTokens, normalizeEmail, sendEmail, sha256, watchesClient, watchLink} from '@/lib/watch'
+import {confirmEmail, newTokens, normalizeEmail, sendEmail, sha256, watchesClient, watchesDatasetIsPrivate, watchLink, watchSignupEnabled} from '@/lib/watch'
 
 const Body = z.object({
   email: z.email().max(254),
@@ -17,6 +17,10 @@ export async function POST(req: Request): Promise<Response> {
   if (!checkWatchIp(req)) {
     return Response.json({ok: false, message: 'Too many requests. Try again later.'}, {status: 429, headers: {'Retry-After': '3600'}})
   }
+  // Fail closed: off by default, and never store an email unless the dataset is confirmed private.
+  const closed = {ok: false, message: 'Route alerts are not available right now.'}
+  if (!watchSignupEnabled()) return Response.json(closed, {status: 503})
+  if (!(await watchesDatasetIsPrivate())) return Response.json(closed, {status: 503})
   const raw = await readJsonLimited(req, 2_000)
   if (!raw.ok && raw.tooLarge) return Response.json({ok: false, message: 'Request too large.'}, {status: 413})
   const parsed = Body.safeParse(raw.ok ? raw.value : null)

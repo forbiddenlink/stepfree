@@ -52,6 +52,47 @@ export function watchesClient(token: string | undefined = process.env.SANITY_WRI
   })
 }
 
+const PROJECT_ID = (): string => process.env.NEXT_PUBLIC_SANITY_PROJECT_ID ?? '19mt1buh'
+
+/** Sign-up is opt-in: it stays closed until WATCH_SIGNUP_ENABLED=true is set deliberately. */
+export const watchSignupEnabled = (): boolean => process.env.WATCH_SIGNUP_ENABLED === 'true'
+
+let privateUntil = 0
+export const _resetPrivacyCache = (): void => {
+  privateUntil = 0
+}
+
+/**
+ * Emails are stored in the `watches` dataset, which must be private. Sanity answers anonymous queries
+ * to a private dataset with 200 and an empty result, so a probe proves nothing. Instead read the
+ * dataset's aclMode from the project API with the server token and require "private". Any error,
+ * missing token, missing dataset, or other mode means not confirmed, so callers must refuse to store
+ * a watch. Only a confirmed result is cached, briefly. Listing datasets needs a token with
+ * Administrator/Developer-level (manage datasets) permission.
+ */
+export async function watchesDatasetIsPrivate(
+  fetchImpl: typeof fetch = fetch,
+  token: string | undefined = process.env.SANITY_WRITE_TOKEN,
+): Promise<boolean> {
+  if (Date.now() < privateUntil) return true
+  if (!token) return false
+  try {
+    const res = await fetchImpl(`https://api.sanity.io/v2021-06-07/projects/${PROJECT_ID()}/datasets`, {
+      headers: {Authorization: `Bearer ${token}`},
+      cache: 'no-store',
+      signal: AbortSignal.timeout(5_000),
+    })
+    if (!res.ok) return false
+    const list: unknown = await res.json()
+    const ds = Array.isArray(list) ? (list as {name?: unknown; aclMode?: unknown}[]).find((d) => d?.name === 'watches') : undefined
+    if (ds?.aclMode !== 'private') return false
+    privateUntil = Date.now() + 60_000
+    return true
+  } catch {
+    return false
+  }
+}
+
 export const sha256 = (s: string): string => createHash('sha256').update(s).digest('hex')
 export const normalizeEmail = (s: string): string => s.trim().toLowerCase()
 

@@ -41,6 +41,8 @@ const client = {
 vi.mock('@/lib/watch', async (orig) => ({
   ...(await orig<typeof import('@/lib/watch')>()),
   watchesClient: () => client,
+  watchSignupEnabled: () => true,
+  watchesDatasetIsPrivate: async () => true,
   sendEmail: (...a: unknown[]) => (sendEmail as (...x: unknown[]) => Promise<void>)(...a),
 }))
 vi.mock('@/lib/data', () => ({
