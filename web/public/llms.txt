@@ -1,0 +1,11 @@
+# StepFree
+
+> Step-free trips on the New York City subway, with the elevators each trip depends on.
+
+StepFree is an agent over MTA elevator data. Ask for a trip and it returns a candidate route that names the working ADA elevator it relies on at every boarding, transfer and exit, checked against the live outage feed. It asks when a station name is ambiguous, answers accessibility policy questions with source links, and can email a rider when an elevator on a saved route breaks. No login is needed. Results are candidate routes: the data does not describe passages between platforms inside a station.
+
+## Product
+- [StepFree](https://stepfree-alpha.vercel.app/): ask for a step-free subway trip
+
+## Optional
+- [Source code on GitHub](https://github.com/forbiddenlink/stepfree): repository, route-decision rules and architecture
