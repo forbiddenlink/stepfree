@@ -10,7 +10,9 @@
     "prune:outages": "tsx --env-file=.env.local ingest/prune-outages.ts",
     "notify": "tsx --env-file=.env.local ingest/notify.ts",
     "backfill:names": "tsx --env-file=.env.local ingest/backfill-names.ts",
+    "pretest": "pnpm --dir web install --frozen-lockfile",
     "test": "pnpm --dir web test",
+    "precheck": "pnpm --dir web install --frozen-lockfile && pnpm --dir studio install --frozen-lockfile",
     "check": "tsc --noEmit && pnpm --dir web typecheck && pnpm --dir web lint && pnpm --dir studio exec tsc --noEmit && pnpm test"
   },
   "dependencies": {
