@@ -37,6 +37,7 @@
   },
   "pnpm": {
     "overrides": {
+      "semver@6": ">=6.3.2 <7",
       "cross-spawn": ">=7.1.1 <8.0.0",
       "tar": ">=8.0.2 <9",
       "smol-toml": ">=1.7.1",
