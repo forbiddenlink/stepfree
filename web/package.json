@@ -17,6 +17,7 @@
     "@sentry/nextjs": "^10.78.0",
     "@upstash/ratelimit": "^2.2.2",
     "@upstash/redis": "^1.41.1",
+    "@vercel/analytics": "^2.0.1",
     "ai": "^7.0.107",
     "next": "16.4.6",
     "postgres": "^4.2.0",

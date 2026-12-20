@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Atkinson_Hyperlegible_Next, Azeret_Mono } from "next/font/google";
+import { VercelAnalytics } from "@/components/VercelAnalytics";
 import "./globals.css";
 
 const atkinson = Atkinson_Hyperlegible_Next({
@@ -60,6 +61,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     >
       <body className="min-h-full flex flex-col">
         {children}
+        <VercelAnalytics />
       </body>
     </html>
   );
