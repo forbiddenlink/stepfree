@@ -206,6 +206,61 @@ function adjacency(complexes: Complex[]): Map<string, Array<{to: string; line: s
   return adj
 }
 
+type Network = {
+  byId: Map<string, Complex>
+  degraded: Map<string, Outage[]>
+  adj: Map<string, Array<{to: string; line: string}>>
+  /** Working ADA elevators for a line at a complex; empty when the rider cannot board, change, or alight there. */
+  served: (complex: string, line: string) => string[]
+}
+
+/** The rules every step-free search shares: which lines can be boarded or left at each complex, and where they go. */
+function stepFreeNetwork(
+  complexes: Complex[],
+  outages: Outage[],
+  at: Date,
+  equipment: EquipmentInfo[] | undefined,
+  adj: Network['adj'] = adjacency(complexes),
+): Network {
+  const degraded = degradedComplexes(outages, at)
+  const working = workingElevatorsByLine(equipment, outages, at)
+  // An outage blocks a line at a complex if the out elevator is listed for that line. An out elevator
+  // with no known lines blocks every line there: unknown is never treated as unaffected.
+  const linesOf = new Map((equipment ?? []).map((e) => [e.equipmentNo, e.lines ?? []]))
+  const blocked = (complex: string, line: string): boolean =>
+    (degraded.get(complex) ?? []).some((o) => {
+      const lines = linesOf.get(o.equipmentNo)
+      return !lines || lines.length === 0 || lines.includes(line)
+    })
+  return {
+    byId: new Map(complexes.map((c) => [c.complexId, c])),
+    degraded,
+    adj,
+    served: (complex, line) => (blocked(complex, line) ? [] : (working.get(complex)?.get(line) ?? [])),
+  }
+}
+
+/** Where a trip from `fromId` can start: each line with a working elevator there. */
+function startStates(net: Network, fromId: string): State[] {
+  const lines = new Set((net.adj.get(fromId) ?? []).map((e) => e.line))
+  return [...lines].filter((line) => net.served(fromId, line).length > 0).map((line) => ({complex: fromId, line}))
+}
+
+/** Moves open to a rider: stay on the train, or change lines where both lines have working elevators. */
+function nextStates(net: Network, fromId: string, s: State): Array<{state: State; cost: number}> {
+  const next: Array<{state: State; cost: number}> = []
+  for (const e of net.adj.get(s.complex) ?? []) {
+    if (e.line === s.line) next.push({state: {complex: e.to, line: e.line}, cost: 1})
+    else if (
+      s.complex !== fromId &&
+      net.byId.get(s.complex)?.adaStatus === 'full' &&
+      net.served(s.complex, s.line).length &&
+      net.served(s.complex, e.line).length
+    ) next.push({state: {complex: s.complex, line: e.line}, cost: TRANSFER_COST})
+  }
+  return next
+}
+
 export function findStepFreeRoute(
   complexes: Complex[],
   outages: Outage[],
@@ -215,7 +270,8 @@ export function findStepFreeRoute(
   equipment?: EquipmentInfo[],
 ): RouteResult {
   if (!Number.isFinite(at.getTime())) return {ok: false, reason: 'Invalid departure time.', warnings: []}
-  const byId = new Map(complexes.map((c) => [c.complexId, c]))
+  const net = stepFreeNetwork(complexes, outages, at, equipment)
+  const {byId, degraded, served} = net
   const from = byId.get(fromId)
   const to = byId.get(toId)
   if (!from || !to) return {ok: false, reason: 'Unknown station.', warnings: []}
@@ -229,7 +285,6 @@ export function findStepFreeRoute(
       return {ok: false, reason: `Step-free platform access at ${c.name} is not confirmed by this network. Check the MTA station details.`, warnings}
     }
   }
-  const degraded = degradedComplexes(outages, at)
   for (const c of [from, to]) {
     const outs = degraded.get(c.complexId)
     if (outs) {
@@ -252,30 +307,13 @@ export function findStepFreeRoute(
     return {ok: true, legs: [], transfers: [], warnings, complexesUsed: [fromId], keyComplexes: [fromId], equipmentOnRoute, evidence: [], basis: 'Origin and destination are the same station. No trip is needed.'}
   }
 
-  const working = workingElevatorsByLine(equipment, outages, at)
-  // An outage blocks a line at a complex if the out elevator is listed for that line. An out elevator
-  // with no known lines blocks every line there: unknown is never treated as unaffected.
-  const linesOf = new Map((equipment ?? []).map((e) => [e.equipmentNo, e.lines ?? []]))
-  const blocked = (complex: string, line: string): boolean =>
-    (degraded.get(complex) ?? []).some((o) => {
-      const lines = linesOf.get(o.equipmentNo)
-      return !lines || lines.length === 0 || lines.includes(line)
-    })
-  const served = (complex: string, line: string): string[] =>
-    blocked(complex, line) ? [] : (working.get(complex)?.get(line) ?? [])
-
-  const adj = adjacency(complexes)
   // Dijkstra over (complex, line). Small graph (~340 edges): a sorted array is plenty.
   const dist = new Map<string, number>()
   const prev = new Map<string, State>()
   const queue: Array<{s: State; d: number}> = []
-  for (const e of adj.get(fromId) ?? []) {
-    if (!served(fromId, e.line).length) continue
-    const s = {complex: fromId, line: e.line}
-    if (!dist.has(key(s))) {
-      dist.set(key(s), 0)
-      queue.push({s, d: 0})
-    }
+  for (const s of startStates(net, fromId)) {
+    dist.set(key(s), 0)
+    queue.push({s, d: 0})
   }
   let goal: State | undefined
   while (queue.length) {
@@ -286,22 +324,13 @@ export function findStepFreeRoute(
       goal = s
       break
     }
-    const relax = (n: State, cost: number): void => {
+    for (const {state: n, cost} of nextStates(net, fromId, s)) {
       const nd = d + cost
       if (nd < (dist.get(key(n)) ?? Infinity)) {
         dist.set(key(n), nd)
         prev.set(key(n), s)
         queue.push({s: n, d: nd})
       }
-    }
-    for (const e of adj.get(s.complex) ?? []) {
-      if (e.line === s.line) relax({complex: e.to, line: e.line}, 1)
-      else if (
-        s.complex !== fromId &&
-        byId.get(s.complex)?.adaStatus === 'full' &&
-        served(s.complex, s.line).length &&
-        served(s.complex, e.line).length
-      ) relax({complex: s.complex, line: e.line}, TRANSFER_COST)
     }
   }
   if (!goal) {
