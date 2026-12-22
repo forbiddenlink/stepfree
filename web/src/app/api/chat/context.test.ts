@@ -53,3 +53,21 @@ describe('Context endpoint failures', () => {
     expect((streamText.mock.calls[0][0] as {instructions: string}).instructions).not.toContain('Unavailable right now')
   })
 })
+
+describe('output cap', () => {
+  it.each([
+    [undefined, {anthropic: {effort: 'low'}}],
+    ['anthropic/claude-haiku-4.5', undefined],
+  ])('sets effort only on models that accept it (STEPFREE_MODEL=%s)', async (model, expected) => {
+    vi.stubEnv('SANITY_CONTEXT_TOKEN', 'test')
+    vi.stubEnv('STEPFREE_MODEL', model)
+    createMCPClient.mockResolvedValue({tools: async () => ({}), close})
+    streamText.mockReturnValue({stream: new ReadableStream()})
+
+    await POST(ask())
+
+    const options = streamText.mock.calls[0][0] as {providerOptions?: unknown; maxOutputTokens: number}
+    expect(options.providerOptions).toEqual(expected)
+    expect(options.maxOutputTokens).toBe(1_000)
+  })
+})
