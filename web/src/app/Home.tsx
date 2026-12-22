@@ -2,6 +2,7 @@
 
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { RouteCard, type RouteOutput } from "@/components/RouteCard";
 import { ElevatorStatusCard, type StationStatusOutput } from "@/components/ElevatorStatusCard";
@@ -118,6 +119,11 @@ export function Home({ finishedAt, renderedAt }: { finishedAt: string | null; re
               Live elevator outages, two years of elevator reliability, and MTA accessibility policy, in one verified
               answer.
             </p>
+          )}
+          {empty && (
+            <Link href="/map" className="mt-3 inline-flex min-h-11 items-center text-lg font-bold text-accent underline">
+              See how far you can go on the map
+            </Link>
           )}
         </div>
 

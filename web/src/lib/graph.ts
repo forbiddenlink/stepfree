@@ -20,6 +20,7 @@ export type Complex = {
   /** Names of the stations inside the complex, e.g. "Atlantic Av-Barclays Ctr" in "Atlantic Av/Pacific St". */
   stopNames?: string[]
   edges: Edge[]
+  location?: {lat: number; lng: number}
 }
 export type Outage = {
   complexId: string
@@ -184,11 +185,11 @@ export function buildEquipmentOnRoute(
   return result
 }
 
-type State = {complex: string; line: string}
+export type State = {complex: string; line: string}
 const key = (s: State): string => `${s.complex}|${s.line}`
 
 /** Undirected adjacency: MTA lists "next accessible north/south"; riders can ride either way. */
-function adjacency(complexes: Complex[]): Map<string, Array<{to: string; line: string}>> {
+export function adjacency(complexes: Complex[]): Map<string, Array<{to: string; line: string}>> {
   const adj = new Map<string, Array<{to: string; line: string}>>()
   const add = (a: string, b: string, line: string): void => {
     const list = adj.get(a) ?? []
@@ -206,7 +207,7 @@ function adjacency(complexes: Complex[]): Map<string, Array<{to: string; line: s
   return adj
 }
 
-type Network = {
+export type Network = {
   byId: Map<string, Complex>
   degraded: Map<string, Outage[]>
   adj: Map<string, Array<{to: string; line: string}>>
@@ -215,7 +216,7 @@ type Network = {
 }
 
 /** The rules every step-free search shares: which lines can be boarded or left at each complex, and where they go. */
-function stepFreeNetwork(
+export function stepFreeNetwork(
   complexes: Complex[],
   outages: Outage[],
   at: Date,
@@ -241,13 +242,13 @@ function stepFreeNetwork(
 }
 
 /** Where a trip from `fromId` can start: each line with a working elevator there. */
-function startStates(net: Network, fromId: string): State[] {
+export function startStates(net: Network, fromId: string): State[] {
   const lines = new Set((net.adj.get(fromId) ?? []).map((e) => e.line))
   return [...lines].filter((line) => net.served(fromId, line).length > 0).map((line) => ({complex: fromId, line}))
 }
 
 /** Moves open to a rider: stay on the train, or change lines where both lines have working elevators. */
-function nextStates(net: Network, fromId: string, s: State): Array<{state: State; cost: number}> {
+export function nextStates(net: Network, fromId: string, s: State): Array<{state: State; cost: number}> {
   const next: Array<{state: State; cost: number}> = []
   for (const e of net.adj.get(s.complex) ?? []) {
     if (e.line === s.line) next.push({state: {complex: e.to, line: e.line}, cost: 1})
