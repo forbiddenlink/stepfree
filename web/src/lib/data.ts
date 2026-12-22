@@ -12,7 +12,7 @@ export const sanity = createClient({
 })
 
 const GRAPH_QUERY = `*[_type == "stationComplex"]{
-  complexId, name, adaStatus, borough, stopNames,
+  complexId, name, adaStatus, borough, stopNames, "location": location{lat, lng},
   "lines": lines[]->code,
   "edges": coalesce(adaNeighbors[defined(complex->complexId)]{
     direction, "to": complex->complexId, "lines": lines[]->code
