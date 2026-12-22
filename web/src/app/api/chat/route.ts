@@ -13,6 +13,7 @@ import {z} from 'zod'
 import {buildEquipmentOnRoute, findStepFreeRoute, type Complex} from '@/lib/graph'
 import {loadNetwork, resolveStation} from '@/lib/data'
 import {CHAT_LIMITS, checkChatIpLimit, checkChatSize, reserveChatSpend, readJsonLimited} from '@/lib/limits'
+import {flagTruncation} from '@/lib/truncation'
 
 export const maxDuration = 60
 
@@ -224,10 +225,15 @@ export async function POST(req: Request): Promise<Response> {
   } catch {
     return Response.json({error: 'The content service is temporarily unavailable.'}, {status: 503})
   }
+  // Override per deploy with STEPFREE_MODEL (any AI Gateway model id).
+  const model = process.env.STEPFREE_MODEL ?? 'anthropic/claude-sonnet-5'
+  // Claude 5 models think by default and thinking shares the output cap, so keep it short.
+  // Older models such as Haiku 4.5 reject `effort`.
+  const lowEffort = /claude-(sonnet|opus|haiku)-5/.test(model)
   const result = streamText({
     // Plain model string routes through Vercel AI Gateway (OIDC auth on Vercel, no provider key).
-    // Override per deploy with STEPFREE_MODEL (any AI Gateway model id).
-    model: process.env.STEPFREE_MODEL ?? 'anthropic/claude-sonnet-5',
+    model,
+    ...(lowEffort && {providerOptions: {anthropic: {effort: 'low'}}}),
     // Say so when a source is down instead of letting the model answer without it.
     instructions: context.unavailable.length
       ? `${INSTRUCTIONS}\n\nUnavailable right now: ${context.unavailable.map((p) => (p === 'guide' ? 'the MTA policy knowledge base (guide_* tools)' : 'systemwide structured data (data_* tools)')).join(' and ')}. If a question needs it, tell the rider it is temporarily unavailable. Do not answer it from memory.`
@@ -247,5 +253,5 @@ export async function POST(req: Request): Promise<Response> {
       await context.close()
     },
   })
-  return createUIMessageStreamResponse({stream: toUIMessageStream({stream: result.stream})})
+  return createUIMessageStreamResponse({stream: toUIMessageStream({stream: result.stream}).pipeThrough(flagTruncation())})
 }

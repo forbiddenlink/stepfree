@@ -11,6 +11,7 @@ import { ElevatorIcon } from "@/components/Icons";
 import { RouteStrip } from "@/components/RouteStrip";
 import { SiteBar } from "@/components/SiteBar";
 import { FeedBanner, FeedChip, useFeedFreshness } from "@/components/FeedStatus";
+import { TRUNCATED } from "@/lib/truncation";
 
 const RATE_LIMITED = "RATE_LIMITED";
 
@@ -244,7 +245,9 @@ export function Home({ finishedAt, renderedAt }: { finishedAt: string | null; re
           <p role="alert" className="rounded-xl bg-warn-bg p-3 text-warn">
             {error.message === RATE_LIMITED
               ? "You've asked a lot of questions in a short time. Please try again in a few minutes."
-              : "Something went wrong. Please try again in a moment."}
+              : error.message === TRUNCATED
+                ? "That answer was cut off before it finished, so don't rely on it. Try asking a narrower question."
+                : "Something went wrong. Please try again in a moment."}
           </p>
         )}
         <div ref={bottom} />
