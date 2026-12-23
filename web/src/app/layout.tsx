@@ -18,6 +18,7 @@ export const metadata: Metadata = {
   description:
     "Plan step-free subway trips in New York City using live MTA elevator outages, two years of monthly elevator reliability, and MTA accessibility policy.",
   metadataBase: new URL("https://stepfree-alpha.vercel.app"),
+  alternates: { canonical: "./" },
   openGraph: {
     title: "StepFree: the NYC subway without stairs",
     description:
