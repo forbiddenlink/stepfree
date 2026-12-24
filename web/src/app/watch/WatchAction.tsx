@@ -7,7 +7,7 @@ export function WatchAction({action, token}: {action: 'confirm' | 'stop'; token:
   const [state, formAction, pending] = useActionState<ActionState, FormData>(applyWatchAction, {done: false, message: ''})
   if (state.done) {
     return (
-      <p role="status" className="rounded-xl border border-line bg-surface p-4">
+      <p role="status" className="border-l-8 border-ok pl-4 text-lg font-bold">
         {state.message}
       </p>
     )
@@ -16,7 +16,7 @@ export function WatchAction({action, token}: {action: 'confirm' | 'stop'; token:
     <form action={formAction} className="space-y-3">
       <input type="hidden" name="a" value={action} />
       <input type="hidden" name="t" value={token} />
-      <button type="submit" disabled={pending} className="min-h-12 rounded-xl bg-accent-solid px-5 font-semibold text-white disabled:opacity-50">
+      <button type="submit" disabled={pending} className="min-h-13 rounded-sm bg-accent-solid px-6 text-xl font-extrabold text-white disabled:opacity-60">
         {action === 'confirm' ? 'Turn on elevator alerts' : 'Stop these alerts'}
       </button>
       {state.message && (

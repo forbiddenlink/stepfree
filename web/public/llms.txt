@@ -1,11 +1,16 @@
 # StepFree
 
-> Step-free trips on the New York City subway, with the elevators each trip depends on.
+> Trips on the New York City subway without stairs, with every elevator each trip needs.
 
-StepFree is an agent over MTA elevator data. Ask for a trip and it returns a candidate route that names the working ADA elevator it relies on at every boarding, transfer and exit, checked against the live outage feed. It asks when a station name is ambiguous, answers accessibility policy questions with source links, and can email a rider when an elevator on a saved route breaks. No login is needed. Results are candidate routes: the data does not describe passages between platforms inside a station.
+StepFree plans subway trips for people who cannot use stairs. It follows the published timetable, checks each elevator on the trip against the MTA's live outage feed, names the elevators that have no spare, and shows another trip in case one fails. Riders can check a single station, see every elevator that is out now, map how far they can go, and get an email when an elevator on a trip breaks and when it is back. No login is needed. StepFree is not part of the MTA. MTA data does not describe the passages between platforms inside a station, so a change of trains can need a check with station staff.
 
-## Product
-- [StepFree](https://stepfree-alpha.vercel.app/): ask for a step-free subway trip
+## Pages
+- [Plan a trip](https://stepfree-alpha.vercel.app/): from, to, and when
+- [Elevators out now](https://stepfree-alpha.vercel.app/out): every accessible elevator out of service and the platforms it closes
+- [Map](https://stepfree-alpha.vercel.app/map): stations a rider can reach without stairs from any start
+- [Stations](https://stepfree-alpha.vercel.app/station): elevators, platforms, and 12-month record for each station
+- [Ask](https://stepfree-alpha.vercel.app/ask): questions about elevators and MTA accessibility rules
+- [Your rights](https://stepfree-alpha.vercel.app/rights): what to do when an elevator is out, and the 2022 and 2026 settlements
 
 ## Optional
-- [Source code on GitHub](https://github.com/forbiddenlink/stepfree): repository, route-decision rules and architecture
+- [Source code on GitHub](https://github.com/forbiddenlink/stepfree)

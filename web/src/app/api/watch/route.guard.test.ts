@@ -17,7 +17,7 @@ vi.mock('@/lib/watch', async (orig) => ({
 vi.mock('@/lib/data', () => ({
   loadNetwork: async () => ({complexes: [{complexId: 'A', name: 'A St'}, {complexId: 'B', name: 'B St'}], outages: []}),
 }))
-vi.mock('@/lib/graph', () => ({findStepFreeRoute: () => ({ok: true, keyComplexes: ['A', 'B']})}))
+vi.mock('@/lib/trip', () => ({createPlanner: () => ({}), planTrip: () => ({ok: true, places: [{complexId: 'A'}, {complexId: 'B'}]})}))
 
 import {POST} from './route'
 

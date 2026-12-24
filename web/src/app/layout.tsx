@@ -13,16 +13,17 @@ const azeret = Azeret_Mono({
   subsets: ["latin"],
 });
 
+const TITLE = "StepFree: the NYC subway without stairs";
+const DESCRIPTION =
+  "Plan subway trips in New York City without stairs. StepFree checks every elevator your trip needs against live MTA outages and shows another way if one fails.";
+
 export const metadata: Metadata = {
-  title: "StepFree: the NYC subway without stairs",
-  description:
-    "Plan step-free subway trips in New York City using live MTA elevator outages, two years of monthly elevator reliability, and MTA accessibility policy.",
+  title: { default: TITLE, template: "%s | StepFree" },
+  description: DESCRIPTION,
   metadataBase: new URL("https://stepfree-alpha.vercel.app"),
-  alternates: { canonical: "./" },
   openGraph: {
-    title: "StepFree: the NYC subway without stairs",
-    description:
-      "Plan step-free subway trips in New York City using live MTA elevator outages, two years of monthly elevator reliability, and MTA accessibility policy.",
+    title: TITLE,
+    description: DESCRIPTION,
     url: "https://stepfree-alpha.vercel.app",
     siteName: "StepFree",
     images: [
@@ -30,7 +31,7 @@ export const metadata: Metadata = {
         url: "/og-image.png",
         width: 1200,
         height: 630,
-        alt: "StepFree - Step-free trips on the NYC subway with verified working elevators",
+        alt: "StepFree: the New York City subway without stairs",
       },
     ],
     locale: "en_US",
@@ -38,9 +39,8 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "StepFree: the NYC subway without stairs",
-    description:
-      "Step-free trips on the New York City subway, with the verified working ADA elevators each trip depends on.",
+    title: TITLE,
+    description: DESCRIPTION,
     images: ["/og-image.png"],
   },
 };

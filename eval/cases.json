@@ -6,7 +6,6 @@
     "tool": "stepFreeRoute",
     "ifOk": [
       "mta\\.info/elevators",
-      "candidate",
       "EL\\d+"
     ],
     "ifNotOk": [
@@ -20,7 +19,6 @@
     "tool": "stepFreeRoute",
     "ifOk": [
       "mta\\.info/elevators",
-      "candidate",
       "EL\\d+"
     ],
     "ifNotOk": [
@@ -34,7 +32,6 @@
     "tool": "stepFreeRoute",
     "ifOk": [
       "mta\\.info/elevators",
-      "candidate",
       "EL\\d+"
     ],
     "ifNotOk": [
@@ -48,7 +45,6 @@
     "tool": "stepFreeRoute",
     "ifOk": [
       "mta\\.info/elevators",
-      "candidate",
       "EL\\d+"
     ],
     "ifNotOk": [
@@ -62,7 +58,6 @@
     "tool": "stepFreeRoute",
     "ifOk": [
       "mta\\.info/elevators",
-      "candidate",
       "EL\\d+"
     ],
     "ifNotOk": [

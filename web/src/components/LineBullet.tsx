@@ -24,6 +24,7 @@ export const LINE_COLORS: Record<string, { bg: string; fg: string }> = {
   R: { bg: "#FCCC0A", fg: "#000" },
   W: { bg: "#FCCC0A", fg: "#000" },
   S: { bg: "#6E6F71", fg: "#fff" },
+  SIR: { bg: "#0B5CAB", fg: "#fff" },
 };
 
 export function getLineColor(line: string): { bg: string; fg: string } {
@@ -36,9 +37,21 @@ export function LineBullet({ line }: { line: string }): React.JSX.Element {
     <span
       className="inline-flex h-7 min-w-7 items-center justify-center rounded-full px-1.5 text-sm font-bold"
       style={{ background: c.bg, color: c.fg }}
+      role="img"
       aria-label={`${line} train`}
     >
       {line}
+    </span>
+  );
+}
+
+/** Bullets for every line at a station or on a leg. */
+export function LineBullets({ lines }: { lines: string[] }): React.JSX.Element {
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1">
+      {lines.map((l) => (
+        <LineBullet key={l} line={l} />
+      ))}
     </span>
   );
 }
