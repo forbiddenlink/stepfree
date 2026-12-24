@@ -11,7 +11,7 @@ import {COMPLEX_QUERY, EQUIPMENT_QUERY, OUTAGE_QUERY} from '../web/src/lib/queri
 import {cleanStationName} from '../web/src/lib/stations'
 import {readTimetable} from '../web/src/lib/timetable'
 import {alertEmail, backInServiceEmail, sendEmail, sha256, watchLink, type AlertOutage} from '../web/src/lib/watch'
-import {tripBreaker} from '../web/src/lib/watch-alerts'
+import {tripBreaker, withCurrentNames} from '../web/src/lib/watch-alerts'
 import {getWatchDb, listActiveWatches, setNotified} from '../web/src/lib/watch-store'
 
 const MAX_EMAILS_PER_RUN = 50 // a feed glitch that "breaks" every elevator must not become a mass mailing
@@ -77,17 +77,18 @@ async function main(): Promise<void> {
     if (dryRun) continue
     const key = (ids: string[]): string => `${w.id}-${sha256([...ids].sort().join(',')).slice(0, 16)}`
     const stop = watchLink('stop', w.stopToken)
+    const rider = withCurrentNames(w, complexes)
     const ids = hits.map((h) => h.outage._id)
     // One rejected address must not stop the alerts for everyone after it.
     try {
       if (hits.length) {
-        await sendEmail(w.email, alertEmail(w, hits), `alert-${key(ids)}`, stop)
+        await sendEmail(w.email, alertEmail(rider, hits), `alert-${key(ids)}`, stop)
         sent++
         // Saved before the next send, so a failure there cannot repeat this alert.
         await setNotified(db, w.id, [...known, ...ids])
       }
       if (back.length) {
-        await sendEmail(w.email, backInServiceEmail(w, back), `back-${key(back.map((f) => f._id))}`, stop)
+        await sendEmail(w.email, backInServiceEmail(rider, back), `back-${key(back.map((f) => f._id))}`, stop)
         sent++
       }
       // Drop ids for outages that have closed so the list stays small; keep the new ones.

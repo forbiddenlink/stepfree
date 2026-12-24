@@ -1,5 +1,5 @@
 // One-time (re-runnable) load: lines, station complexes, equipment + reliability history.
-import {cleanComplexName} from './feed'
+import {complexName} from './feed'
 import {FEEDS, NON_SUBWAY, commitInChunks, complexId, equipmentId, getJson, lineId, ref, sanity} from './lib'
 
 type EquipmentRow = {
@@ -130,7 +130,7 @@ async function main(): Promise<void> {
     return {
       _id: complexId(mrn),
       _type: 'stationComplex',
-      name: cleanComplexName(complexNameByMrn.get(mrn) ?? names.join(' / ')),
+      name: complexName(mrn, complexNameByMrn.get(mrn) ?? names.join(' / ')),
       stopNames: names.sort(),
       complexId: mrn,
       borough: BOROUGH[rows[0].borough] ?? rows[0].borough,

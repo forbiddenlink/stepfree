@@ -6,6 +6,11 @@ export const cleanComplexName = (name: string): string =>
     .replace(/\s*\([A-Z0-9]{1,2}(?:,[A-Z0-9]{1,2})*\)/g, '')
     .replace(/\s*-\s*Station$/i, '')
     .trim() || name
+
+/** The equipment feed still uses these stations' old names. */
+const RENAMED: Record<string, string> = {'603': '149 St-Hostos'}
+export const complexName = (complexId: string, feedName: string): string => RENAMED[complexId] ?? cleanComplexName(feedName)
+
 export type OutageRow = {
   equipment: string
   outagedate: string

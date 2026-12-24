@@ -4,7 +4,7 @@
 //   pnpm backfill:names --dry-run    report what would change
 //   pnpm backfill:names              apply
 import {FEEDS, getJson, sanity} from './lib'
-import {cleanComplexName} from './feed'
+import {complexName} from './feed'
 
 type StationRow = {complex_id: string; stop_name: string}
 
@@ -19,7 +19,7 @@ async function main(): Promise<void> {
     '*[_type == "stationComplex"]{_id, complexId, name, stopNames}',
   )
   const patches = complexes.flatMap((c) => {
-    const name = cleanComplexName(c.name)
+    const name = complexName(c.complexId, c.name)
     const stopNames = [...(stops.get(c.complexId) ?? [])].sort()
     const set: Record<string, unknown> = {}
     if (name !== c.name) set.name = name
