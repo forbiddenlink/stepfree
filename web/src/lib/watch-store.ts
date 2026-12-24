@@ -164,7 +164,7 @@ export async function reserveConfirmation(db: Db, emailKey: string, watchId: str
   })
 }
 
-/** Gives the slot back when the email never went out, so the person can ask again without waiting an hour. */
+/** Gives the slot back when the email was rejected, so the person can ask again without waiting an hour. */
 export async function releaseConfirmation(db: Db, emailKey: string, watchId: string, now: number): Promise<void> {
   await db.query('DELETE FROM watch_sends WHERE email_key = $1 AND watch_id = $2 AND sent_at = $3::timestamptz', [
     emailKey,

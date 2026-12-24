@@ -145,6 +145,9 @@ export function alertEmail(w: Pick<Watch, 'fromName' | 'toName' | 'stopToken'>, 
   }
 }
 
+/** Resend answered 4xx, so the email was definitely not sent. Timeouts and 5xx replies leave that open. */
+export class EmailRejectedError extends Error {}
+
 /** Resend over plain fetch. The idempotency key makes a retried run send at most once. */
 export async function sendEmail(to: string, email: Email, idempotencyKey: string, stopUrl?: string): Promise<void> {
   const key = process.env.RESEND_API_KEY
@@ -161,5 +164,8 @@ export async function sendEmail(to: string, email: Email, idempotencyKey: string
       ...(stopUrl ? {headers: {'List-Unsubscribe': `<${stopUrl}>`}} : {}),
     }),
   })
-  if (!res.ok) throw new Error(`Resend ${res.status}: ${(await res.text()).slice(0, 200)}`)
+  if (!res.ok) {
+    const message = `Resend ${res.status}: ${(await res.text()).slice(0, 200)}`
+    throw res.status < 500 ? new EmailRejectedError(message) : new Error(message)
+  }
 }

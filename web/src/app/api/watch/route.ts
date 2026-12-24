@@ -2,7 +2,7 @@ import {z} from 'zod'
 import {findStepFreeRoute} from '@/lib/graph'
 import {loadNetwork} from '@/lib/data'
 import {checkWatchIp, limitKeyEmail, readJsonLimited} from '@/lib/limits'
-import {confirmEmail, newTokens, normalizeEmail, sendEmail, sha256, watchLink, watchSignupEnabled} from '@/lib/watch'
+import {confirmEmail, EmailRejectedError, newTokens, normalizeEmail, sendEmail, sha256, watchLink, watchSignupEnabled} from '@/lib/watch'
 import {getWatchDb, getWatchStatus, releaseConfirmation, reserveConfirmation, upsertPendingWatch} from '@/lib/watch-store'
 
 const Body = z.object({
@@ -12,7 +12,7 @@ const Body = z.object({
 })
 
 // Same reply whether or not the address is new, so the endpoint can't be used to probe who has alerts.
-const ACCEPTED = {ok: true, message: 'Check your inbox and confirm to start alerts.'}
+const ACCEPTED = {ok: true, message: 'Check your inbox and confirm to start alerts. No email after an hour? Sign up again.'}
 
 export async function POST(req: Request): Promise<Response> {
   if (!checkWatchIp(req)) {
@@ -65,8 +65,9 @@ export async function POST(req: Request): Promise<Response> {
     await sendEmail(email, confirmEmail(watch, token), `confirm-${tokenHash}`, watchLink('stop', stopToken))
   } catch (err) {
     console.error('[watch] confirmation email failed', err instanceof Error ? err.message : err)
-    await releaseConfirmation(db, emailKey, id, now)
-    return Response.json({ok: false, message: 'We could not send the confirmation email. Try again in a few minutes.'}, {status: 502})
+    // Only a definite rejection frees the slot: after a timeout the email may have gone out, and it must count toward the cap.
+    // The reply stays ACCEPTED, because an error here would show that the address has no active alert.
+    if (err instanceof EmailRejectedError) await releaseConfirmation(db, emailKey, id, now)
   }
   return Response.json(ACCEPTED)
 }
