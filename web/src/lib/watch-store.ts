@@ -111,6 +111,13 @@ export async function stopByToken(db: Db, stopToken: string): Promise<boolean> {
   return rows.length > 0
 }
 
+/** Stops every watch for an address that bounced for good or reported spam. Safe to repeat. */
+export async function stopByEmails(db: Db, emails: string[]): Promise<void> {
+  for (const email of emails) {
+    await db.query(`UPDATE watches SET status = 'stopped', token_hash = NULL WHERE email = $1 AND status <> 'stopped'`, [email])
+  }
+}
+
 export async function listActiveWatches(db: Db): Promise<StoredWatch[]> {
   const rows = await db.query<{
     id: string
