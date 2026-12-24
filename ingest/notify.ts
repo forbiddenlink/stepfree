@@ -21,6 +21,7 @@ const OUTAGES = `*[_type == "outage" && equipment->isAda && equipment->kind == "
   && (status == "active" || (status == "upcoming" && dateTime(startsAt) < dateTime(now()) + 60*60*24))]{
   _id, status, startsAt, estimatedReturnAt, reason,
   "equipmentNo": equipment->equipmentNo,
+  "serving": equipment->serving,
   "alternativeRoute": equipment->alternativeRoute,
   "complexId": equipment->complex->complexId,
   "stationName": equipment->complex->name
@@ -28,9 +29,9 @@ const OUTAGES = `*[_type == "outage" && equipment->isAda && equipment->kind == "
 
 // Outages a rider was told about that ended recently. Older ones are dropped without an email.
 const FIXED = `*[_type == "outage" && status == "resolved" && _id in $ids && dateTime(resolvedAt) > dateTime(now()) - 60*60*24]{
-  _id, "equipmentNo": equipment->equipmentNo, "stationName": equipment->complex->name
+  _id, "equipmentNo": equipment->equipmentNo, "serving": equipment->serving, "stationName": equipment->complex->name
 }`
-type Fixed = {_id: string; equipmentNo: string; stationName: string}
+type Fixed = {_id: string; equipmentNo: string; serving?: string; stationName: string}
 
 async function main(): Promise<void> {
   const dryRun = process.argv.includes('--dry-run')

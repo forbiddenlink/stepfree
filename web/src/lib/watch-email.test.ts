@@ -38,6 +38,17 @@ describe('watch emails', () => {
     expect(subject).toContain('and 1 more')
   })
 
+  it('says what to do before the outage details', () => {
+    for (const body of Object.values(alertEmail(watch, broken(outage))).slice(1)) expect(body).toMatch(/No other step-free subway trip found[\s\S]*See the trip now[\s\S]*Expected back/)
+  })
+
+  it('names the elevator by where it goes and the station in the subject', () => {
+    const named = {...outage, serving: 'mezzanine to platform.'}
+    const alert = alertEmail(watch, broken(named))
+    expect(alert.subject).toBe('Elevator out at Herald Sq & 6 Av')
+    for (const body of [alert.html, alert.text, backInServiceEmail(watch, [named]).text]) expect(body).toContain('Mezzanine to platform (elevator EL215) is')
+  })
+
   it('confirmation carries the link and how long it works', () => {
     const {html, text} = confirmEmail(watch, 'tok')
     for (const body of [html, text]) expect(body).toContain('48 hours')

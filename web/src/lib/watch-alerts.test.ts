@@ -33,8 +33,8 @@ describe('tripBreaker', () => {
 describe('emails', () => {
   it('tells the rider what to do instead and links to the trip', () => {
     const mail = alertEmail(WATCH, broken(['EL292']))
-    expect(mail.text).toContain('elevator EL292 is out now')
-    expect(mail.text).toMatch(/Step-free trip while it is out|finds no other step-free/)
+    expect(mail.text).toContain('Elevator EL292 is out now')
+    expect(mail.text).toMatch(/Take this step-free trip instead|No other step-free subway trip found/)
     expect(mail.text).toContain('/trip?from=1-av-119&to=times-sq-42-st-611')
   })
   it('says when an elevator is back', () => {
