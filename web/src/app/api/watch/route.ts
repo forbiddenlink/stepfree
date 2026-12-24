@@ -3,7 +3,7 @@ import {findStepFreeRoute} from '@/lib/graph'
 import {loadNetwork} from '@/lib/data'
 import {checkWatchIp, limitKeyEmail, readJsonLimited} from '@/lib/limits'
 import {confirmEmail, newTokens, normalizeEmail, sendEmail, sha256, watchLink, watchSignupEnabled} from '@/lib/watch'
-import {getWatchDb, getWatchStatus, reserveConfirmation, upsertPendingWatch} from '@/lib/watch-store'
+import {getWatchDb, getWatchStatus, releaseConfirmation, reserveConfirmation, upsertPendingWatch} from '@/lib/watch-store'
 
 const Body = z.object({
   email: z.email().max(254),
@@ -46,7 +46,8 @@ export async function POST(req: Request): Promise<Response> {
   // count as the same inbox) and email is sent only if it succeeded. Every branch returns ACCEPTED,
   // so the reply never reveals known or throttled.
   const now = Date.now()
-  if ((await reserveConfirmation(db, sha256(limitKeyEmail(email)).slice(0, 32), id, now)) !== 'send') return Response.json(ACCEPTED)
+  const emailKey = sha256(limitKeyEmail(email)).slice(0, 32)
+  if ((await reserveConfirmation(db, emailKey, id, now)) !== 'send') return Response.json(ACCEPTED)
 
   const {token, tokenHash, stopToken} = newTokens()
   const watch = {fromId, toId, fromName: byId.get(fromId)!, toName: byId.get(toId)!}
@@ -60,6 +61,12 @@ export async function POST(req: Request): Promise<Response> {
     keyComplexes: route.keyComplexes,
     createdAt: new Date(now).toISOString(),
   })
-  await sendEmail(email, confirmEmail(watch, token), `confirm-${tokenHash}`, watchLink('stop', stopToken))
+  try {
+    await sendEmail(email, confirmEmail(watch, token), `confirm-${tokenHash}`, watchLink('stop', stopToken))
+  } catch (err) {
+    console.error('[watch] confirmation email failed', err instanceof Error ? err.message : err)
+    await releaseConfirmation(db, emailKey, id, now)
+    return Response.json({ok: false, message: 'We could not send the confirmation email. Try again in a few minutes.'}, {status: 502})
+  }
   return Response.json(ACCEPTED)
 }

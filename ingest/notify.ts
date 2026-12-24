@@ -33,24 +33,32 @@ async function main(): Promise<void> {
   const active = await listActiveWatches(db)
 
   let sent = 0
+  let failed = 0
   for (const w of active) {
     const told = new Set(w.notified ?? [])
     const hits = outages.filter((o) => w.keyComplexes.includes(o.complexId) && !told.has(o._id))
     if (!hits.length) continue
-    if (sent >= MAX_EMAILS_PER_RUN) {
+    if (sent + failed >= MAX_EMAILS_PER_RUN) {
       console.warn(`email cap ${MAX_EMAILS_PER_RUN} reached; remaining watches wait for the next run`)
       break
     }
     const ids = hits.map((o) => o._id).sort()
     console.log(`${w.id}: ${ids.length} new outage(s) ${dryRun ? '(dry run)' : ''}`)
     if (dryRun) continue
-    await sendEmail(w.email, alertEmail(w, hits), `alert-${w.id}-${sha256(ids.join(',')).slice(0, 16)}`, watchLink('stop', w.stopToken))
-    // Drop ids for outages that have closed so the list stays small; keep the new ones.
-    const notified = [...[...told].filter((id) => openIds.has(id)), ...ids]
-    await setNotified(db, w.id, notified)
-    sent++
+    // One rejected address must not stop the alerts for everyone after it.
+    try {
+      await sendEmail(w.email, alertEmail(w, hits), `alert-${w.id}-${sha256(ids.join(',')).slice(0, 16)}`, watchLink('stop', w.stopToken))
+      // Drop ids for outages that have closed so the list stays small; keep the new ones.
+      const notified = [...[...told].filter((id) => openIds.has(id)), ...ids]
+      await setNotified(db, w.id, notified)
+      sent++
+    } catch (err) {
+      failed++
+      console.error(`${w.id}: ${err instanceof Error ? err.message : err}`)
+    }
   }
-  console.log(`watches ${active.length}, open alertable outages ${outages.length}, emails ${dryRun ? 'skipped (dry run)' : sent}`)
+  console.log(`watches ${active.length}, open alertable outages ${outages.length}, emails ${dryRun ? 'skipped (dry run)' : sent}, failed ${failed}`)
+  if (failed) process.exitCode = 1 // keep the scheduled run red so a mail outage is noticed
 }
 
 main().catch((err: unknown) => {

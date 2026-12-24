@@ -67,6 +67,15 @@ describe('POST /api/watch abuse limits', () => {
     expect(sendEmail).toHaveBeenCalledTimes(3)
   })
 
+  it('lets the person retry right away when the email could not be sent', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    sendEmail.mockRejectedValueOnce(new Error('Resend 500'))
+    expect((await post('a@example.com')).status).toBe(502)
+    expect((await post('a@example.com')).status).toBe(200)
+    expect(sendEmail).toHaveBeenCalledTimes(2)
+    log.mockRestore()
+  })
+
   it('counts the cap across different routes for the same address', async () => {
     await post('a@example.com', 'A', 'B')
     await post('a@example.com', 'B', 'A')
