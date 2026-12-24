@@ -27,7 +27,7 @@ export type AlertOutage = {
 }
 
 export const SITE_URL = process.env.STEPFREE_SITE_URL ?? 'https://stepfree-alpha.vercel.app'
-const FROM = process.env.STEPFREE_FROM ?? 'StepFree <alerts@elizabethannstein.com>'
+export const FROM = process.env.STEPFREE_FROM ?? 'StepFree <alerts@elizabethannstein.com>'
 
 /** Sign-up is opt-in: it stays closed until WATCH_SIGNUP_ENABLED=true is set deliberately. */
 export const watchSignupEnabled = (): boolean => process.env.WATCH_SIGNUP_ENABLED === 'true'
