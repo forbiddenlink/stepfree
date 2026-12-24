@@ -3,7 +3,7 @@ import {describe, expect, it} from 'vitest'
 import type {Network, Outage} from './network'
 import {readTimetable} from './timetable'
 import {alertEmail, backInServiceEmail, type AlertOutage} from './watch'
-import {tripBreaker} from './watch-alerts'
+import {tripBreaker, withCurrentNames} from './watch-alerts'
 
 const json = (path: string): unknown => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'))
 const fixture = json('./fixtures/network.json') as Pick<Network, 'complexes' | 'equipment'>
@@ -36,6 +36,11 @@ describe('emails', () => {
     expect(mail.text).toContain('Elevator EL292 is out now')
     expect(mail.text).toMatch(/Take this step-free trip instead|No other step-free subway trip found/)
     expect(mail.text).toContain('/trip?from=1-av-119&to=times-sq-42-st-611')
+  })
+  it('links to a station by its current name after the MTA renames it', () => {
+    const complexes = [{complexId: '611', name: 'New Name'}]
+    const mail = alertEmail(withCurrentNames(WATCH, complexes), broken(['EL292']))
+    expect(mail.text).toContain('/trip?from=1-av-119&to=new-name-611')
   })
   it('says when an elevator is back', () => {
     const mail = backInServiceEmail(WATCH, [{equipmentNo: 'EL292', stationName: '1 Av <b>'}])
