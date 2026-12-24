@@ -13,7 +13,7 @@ import {z} from 'zod'
 import {loadAlerts} from '@/lib/alerts'
 import {loadNetwork} from '@/lib/data'
 import {fromNyLocal, toNyLocal} from '@/lib/format'
-import {CHAT_LIMITS, checkChatIpLimit, checkChatSize, reserveChatSpend, readJsonLimited} from '@/lib/limits'
+import {CHAT_LIMITS, checkChatIpLimit, checkChatSize, checkModelSize, reserveChatSpend, readJsonLimited} from '@/lib/limits'
 import type {Complex} from '@/lib/network'
 import {stationReport, stationText, tripReport, tripText} from '@/lib/report'
 import {resolveStation, stationOption} from '@/lib/stations'
@@ -91,6 +91,12 @@ function unresolved(field: 'station' | 'from' | 'to', query: string, matches: Co
 type Unresolved = ReturnType<typeof unresolved>
 const unresolvedText = (u: Unresolved): string => ('candidates' in u && u.candidates ? `ambiguous: true. Ask which one: ${u.candidates.map((c) => `${c.label}, complexId ${c.complexId}`).join('; ')}` : u.reason)
 
+/** Tool text for the model. Throws when a resent result has the wrong shape, so POST can reject it. */
+function modelText(value: unknown): {type: 'text'; value: string} {
+  if (typeof value !== 'string') throw new TypeError('Malformed tool result')
+  return {type: 'text', value}
+}
+
 const checkStationElevators = tool({
   description:
     'Check which platforms a rider can reach without stairs at one subway station now, with each elevator, its outages, and its 12-month record. Use for questions such as "Is the elevator at 161 St-Yankee Stadium working?".',
@@ -105,7 +111,7 @@ const checkStationElevators = tool({
     return {ok: true as const, ...stationReport(network, found.complex, new Date())}
   },
   // The card needs everything; the model needs a few lines, with New York times already written out.
-  toModelOutput: ({output}) => ({type: 'text', value: 'platforms' in output ? stationText(output) : unresolvedText(output)}),
+  toModelOutput: ({output}) => modelText('platforms' in output ? stationText(output) : unresolvedText(output)),
 })
 
 const stepFreeRoute = tool({
@@ -128,7 +134,7 @@ const stepFreeRoute = tool({
     if (b.kind !== 'match') return unresolved('to', to, b.kind === 'ambiguous' ? b.candidates : [])
     return tripReport(network, alerts, {fromId: a.complex.complexId, toId: b.complex.complexId, at})
   },
-  toModelOutput: ({output}) => ({type: 'text', value: 'result' in output ? tripText(output) : unresolvedText(output)}),
+  toModelOutput: ({output}) => modelText('result' in output ? tripText(output) : unresolvedText(output)),
 })
 
 const TOOLS = {stepFreeRoute, checkStationElevators}
@@ -149,6 +155,11 @@ export async function POST(req: Request): Promise<Response> {
   }
   const tooBig = checkChatSize(validated.data)
   if (tooBig) return Response.json({error: tooBig}, {status: 413})
+  // The client resends earlier tool results, so their shape is not trusted: formatting a malformed one throws.
+  const messages = await convertToModelMessages(validated.data, {tools: TOOLS}).catch(() => null)
+  if (!messages) return Response.json({error: 'Invalid chat messages.'}, {status: 400})
+  const tooMuch = checkModelSize(messages)
+  if (tooMuch) return Response.json({error: tooMuch}, {status: 413})
   // Daily budget is reserved only after the body validated, so junk requests do not burn it.
   const spend = await reserveChatSpend(req)
   if (spend === 'unavailable') {
@@ -161,7 +172,6 @@ export async function POST(req: Request): Promise<Response> {
   if (spend === 'daily') {
     return Response.json({error: 'StepFree chat has reached its daily limit. Please try again tomorrow, and check mta.info/elevators for live status.'}, {status: 429, headers: {'Retry-After': '3600'}})
   }
-  const messages = await convertToModelMessages(validated.data, {tools: TOOLS})
   let context: Awaited<ReturnType<typeof contextTools>>
   try {
     context = await contextTools()
