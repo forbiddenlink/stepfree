@@ -161,7 +161,12 @@ export function outReport(network: LiveNetwork, at: Date, line?: string): OutRep
     }]
   }
   const byName = (a: OutItem, b: OutItem): number => a.station.name.localeCompare(b.station.name, 'en', {numeric: true}) || a.elevator.equipmentNo.localeCompare(b.elevator.equipmentNo)
-  const out = network.outages.filter((o) => o.status === 'active' && serves(o)).flatMap(item).sort(byName)
+  // The same test as `working`, so a planned outage that has begun is listed and the two numbers agree.
+  const out = network.equipment
+    .flatMap((e) => p.outage(e.equipmentNo, p.clock.start) ?? [])
+    .filter(serves)
+    .flatMap(item)
+    .sort(byName)
   const soon = at.getTime() + 14 * 864e5
   const inScope = line ? network.equipment.filter((e) => e.lines?.includes(line)) : network.equipment
   return {
