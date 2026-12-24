@@ -2,6 +2,7 @@ import {readFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {PGlite} from '@electric-sql/pglite'
 import {beforeEach, describe, expect, it, vi} from 'vitest'
+import {EmailRejectedError} from '@/lib/watch'
 import {fromPglite, type Db} from '@/lib/watch-store'
 
 const sendEmail = vi.fn(async () => {})
@@ -65,6 +66,26 @@ describe('POST /api/watch abuse limits', () => {
       vi.setSystemTime(Date.now() + 61 * 60_000)
     }
     expect(sendEmail).toHaveBeenCalledTimes(3)
+  })
+
+  it('frees the slot after a definite rejection, with the same reply as a success', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    sendEmail.mockRejectedValueOnce(new EmailRejectedError('Resend 422'))
+    const failed = await post('a@example.com')
+    const retried = await post('a@example.com')
+    expect(failed.status).toBe(200)
+    expect(await failed.json()).toEqual(await retried.json())
+    expect(sendEmail).toHaveBeenCalledTimes(2)
+    log.mockRestore()
+  })
+
+  it('keeps the slot when the outcome is unknown, so retries cannot pass the cap', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    sendEmail.mockRejectedValueOnce(new Error('timeout'))
+    expect((await post('a@example.com')).status).toBe(200)
+    await post('a@example.com')
+    expect(sendEmail).toHaveBeenCalledTimes(1)
+    log.mockRestore()
   })
 
   it('counts the cap across different routes for the same address', async () => {

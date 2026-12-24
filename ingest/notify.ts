@@ -21,6 +21,7 @@ const OUTAGES = `*[_type == "outage" && equipment->isAda && equipment->kind == "
   && (status == "active" || (status == "upcoming" && dateTime(startsAt) < dateTime(now()) + 60*60*24))]{
   _id, status, startsAt, estimatedReturnAt, reason,
   "equipmentNo": equipment->equipmentNo,
+  "serving": equipment->serving,
   "alternativeRoute": equipment->alternativeRoute,
   "complexId": equipment->complex->complexId,
   "stationName": equipment->complex->name
@@ -28,9 +29,9 @@ const OUTAGES = `*[_type == "outage" && equipment->isAda && equipment->kind == "
 
 // Outages a rider was told about that ended recently. Older ones are dropped without an email.
 const FIXED = `*[_type == "outage" && status == "resolved" && _id in $ids && dateTime(resolvedAt) > dateTime(now()) - 60*60*24]{
-  _id, "equipmentNo": equipment->equipmentNo, "stationName": equipment->complex->name
+  _id, "equipmentNo": equipment->equipmentNo, "serving": equipment->serving, "stationName": equipment->complex->name
 }`
-type Fixed = {_id: string; equipmentNo: string; stationName: string}
+type Fixed = {_id: string; equipmentNo: string; serving?: string; stationName: string}
 
 async function main(): Promise<void> {
   const dryRun = process.argv.includes('--dry-run')
@@ -61,13 +62,14 @@ async function main(): Promise<void> {
   const broken = tripBreaker({complexes, equipment, outages: allOutages, timetable})
 
   let sent = 0
+  let failed = 0
   for (const w of active) {
     const known = new Set(w.notified ?? [])
     const hits = broken(w, outages.filter((o) => !known.has(o._id)))
     const back = fixed.filter((f) => known.has(f._id)).map(named)
     const closed = [...known].filter((id) => !openIds.has(id))
     if (!hits.length && !closed.length) continue
-    if ((hits.length || back.length) && sent >= MAX_EMAILS_PER_RUN) {
+    if ((hits.length || back.length) && sent + failed >= MAX_EMAILS_PER_RUN) {
       console.warn(`email cap ${MAX_EMAILS_PER_RUN} reached; remaining watches wait for the next run`)
       break
     }
@@ -75,19 +77,28 @@ async function main(): Promise<void> {
     if (dryRun) continue
     const key = (ids: string[]): string => `${w.id}-${sha256([...ids].sort().join(',')).slice(0, 16)}`
     const stop = watchLink('stop', w.stopToken)
-    if (hits.length) {
-      const ids = hits.map((h) => h.outage._id)
-      await sendEmail(w.email, alertEmail(w, hits), `alert-${key(ids)}`, stop)
-      sent++
+    const ids = hits.map((h) => h.outage._id)
+    // One rejected address must not stop the alerts for everyone after it.
+    try {
+      if (hits.length) {
+        await sendEmail(w.email, alertEmail(w, hits), `alert-${key(ids)}`, stop)
+        sent++
+        // Saved before the next send, so a failure there cannot repeat this alert.
+        await setNotified(db, w.id, [...known, ...ids])
+      }
+      if (back.length) {
+        await sendEmail(w.email, backInServiceEmail(w, back), `back-${key(back.map((f) => f._id))}`, stop)
+        sent++
+      }
+      // Drop ids for outages that have closed so the list stays small; keep the new ones.
+      if (closed.length) await setNotified(db, w.id, [...[...known].filter((id) => openIds.has(id)), ...ids])
+    } catch (err) {
+      failed++
+      console.error(`${w.id}: ${err instanceof Error ? err.message : err}`)
     }
-    if (back.length) {
-      await sendEmail(w.email, backInServiceEmail(w, back), `back-${key(back.map((f) => f._id))}`, stop)
-      sent++
-    }
-    // Drop ids for outages that have closed so the list stays small; keep the new ones.
-    await setNotified(db, w.id, [...[...known].filter((id) => openIds.has(id)), ...hits.map((h) => h.outage._id)])
   }
-  console.log(`watches ${active.length}, open outages ${outages.length}, emails ${dryRun ? 'skipped (dry run)' : sent}`)
+  console.log(`watches ${active.length}, open outages ${outages.length}, emails ${dryRun ? 'skipped (dry run)' : sent}, failed ${failed}`)
+  if (failed) process.exitCode = 1 // keep the scheduled run red so a mail outage is noticed
 }
 
 main().catch((err: unknown) => {

@@ -2,8 +2,8 @@ import {z} from 'zod'
 import {loadNetwork} from '@/lib/data'
 import {checkWatchIp, limitKeyEmail, readJsonLimited} from '@/lib/limits'
 import {createPlanner, planTrip} from '@/lib/trip'
-import {confirmEmail, newTokens, normalizeEmail, sendEmail, sha256, watchLink, watchSignupEnabled} from '@/lib/watch'
-import {getWatchDb, getWatchStatus, reserveConfirmation, upsertPendingWatch} from '@/lib/watch-store'
+import {confirmEmail, EmailRejectedError, newTokens, normalizeEmail, sendEmail, sha256, watchLink, watchSignupEnabled} from '@/lib/watch'
+import {getWatchDb, getWatchStatus, releaseConfirmation, reserveConfirmation, upsertPendingWatch} from '@/lib/watch-store'
 
 const Body = z.object({
   email: z.email().max(254),
@@ -12,7 +12,7 @@ const Body = z.object({
 })
 
 // Same reply whether or not the address is new, so the endpoint can't be used to probe who has alerts.
-const ACCEPTED = {ok: true, message: 'Check your inbox and confirm to start alerts.'}
+const ACCEPTED = {ok: true, message: 'Check your inbox and confirm to start alerts. No email after an hour? Sign up again.'}
 
 export async function POST(req: Request): Promise<Response> {
   if (!checkWatchIp(req)) {
@@ -46,7 +46,8 @@ export async function POST(req: Request): Promise<Response> {
   // count as the same inbox) and email is sent only if it succeeded. Every branch returns ACCEPTED,
   // so the reply never reveals known or throttled.
   const now = Date.now()
-  if ((await reserveConfirmation(db, sha256(limitKeyEmail(email)).slice(0, 32), id, now)) !== 'send') return Response.json(ACCEPTED)
+  const emailKey = sha256(limitKeyEmail(email)).slice(0, 32)
+  if ((await reserveConfirmation(db, emailKey, id, now)) !== 'send') return Response.json(ACCEPTED)
 
   const {token, tokenHash, stopToken} = newTokens()
   const watch = {fromId, toId, fromName: byId.get(fromId)!, toName: byId.get(toId)!}
@@ -60,6 +61,13 @@ export async function POST(req: Request): Promise<Response> {
     keyComplexes: [...new Set(trip.places.map((p) => p.complexId))],
     createdAt: new Date(now).toISOString(),
   })
-  await sendEmail(email, confirmEmail(watch, token), `confirm-${tokenHash}`, watchLink('stop', stopToken))
+  try {
+    await sendEmail(email, confirmEmail(watch, token), `confirm-${tokenHash}`, watchLink('stop', stopToken))
+  } catch (err) {
+    console.error('[watch] confirmation email failed', err instanceof Error ? err.message : err)
+    // Only a definite rejection frees the slot: after a timeout the email may have gone out, and it must count toward the cap.
+    // The reply stays ACCEPTED, because an error here would show that the address has no active alert.
+    if (err instanceof EmailRejectedError) await releaseConfirmation(db, emailKey, id, now)
+  }
   return Response.json(ACCEPTED)
 }
