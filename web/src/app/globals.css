@@ -16,6 +16,8 @@
   --bad: #b3261e;
   /* bad-solid stays saturated in both themes so solid "out of service" badges keep contrast under white text. */
   --bad-solid: #9c1a14;
+  /* The black sign panel at the top of every page. Same in both themes. */
+  --sign: #111111;
 }
 
 @theme inline {
@@ -31,6 +33,7 @@
   --color-warn-bg: var(--warn-bg);
   --color-bad: var(--bad);
   --color-bad-solid: var(--bad-solid);
+  --color-sign: var(--sign);
   --font-sans: var(--font-atkinson);
   --font-mono: var(--font-azeret);
   /* Signs have square-ish corners; this cascades to every rounded-xl / rounded-2xl card. */
@@ -53,6 +56,7 @@
     --warn: #ffc56b;
     --warn-bg: #2d2412;
     --bad: #ff8a80;
+    --sign: #000000;
   }
 }
 

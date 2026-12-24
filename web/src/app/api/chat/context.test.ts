@@ -54,6 +54,19 @@ describe('Context endpoint failures', () => {
   })
 })
 
+describe('step cap', () => {
+  it('keeps the last step for the answer, so lookups cannot use every step', async () => {
+    vi.stubEnv('SANITY_CONTEXT_TOKEN', 'test')
+    createMCPClient.mockResolvedValue({tools: async () => ({}), close})
+    streamText.mockReturnValue({stream: new ReadableStream()})
+
+    await POST(ask())
+
+    const {prepareStep} = streamText.mock.calls[0][0] as {prepareStep: (o: {stepNumber: number}) => {toolChoice?: string}}
+    expect([0, 1, 2, 3].map((stepNumber) => prepareStep({stepNumber}).toolChoice)).toEqual([undefined, undefined, undefined, 'none'])
+  })
+})
+
 describe('output cap', () => {
   it.each([
     [undefined, {anthropic: {effort: 'low'}}],

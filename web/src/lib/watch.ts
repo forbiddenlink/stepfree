@@ -1,10 +1,14 @@
 // Commute watches: a rider saves a step-free route and gets one email when an accessible
-// elevator at a station where they board, transfer, or alight goes out.
+// elevator that the trip cannot do without goes out, and one when it is back.
 //
 // Shared by the web app (sign-up, confirm, stop) and ingest/notify.ts (the alert sender), so
 // this module uses relative imports only. Watches live in Postgres (see watch-store.ts, DATABASE_URL):
 // the public Sanity dataset (and therefore the Context MCP agent) never sees an email.
 import {createHash, randomBytes} from 'node:crypto'
+import {nyDateTime} from './format'
+import {stationSlug} from './stations'
+import {tripSummary} from './trip'
+import type {BrokenTrip} from './watch-alerts'
 import type {StoredWatch} from './watch-store'
 
 type Watch = StoredWatch
@@ -42,10 +46,7 @@ export const watchLink = (action: 'confirm' | 'stop', token: string): string =>
 const esc = (s: string): string =>
   s.replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]!)
 
-const nyTime = (iso?: string): string =>
-  iso
-    ? new Date(iso).toLocaleString('en-US', {timeZone: 'America/New_York', dateStyle: 'medium', timeStyle: 'short'})
-    : 'unknown'
+const when = (iso?: string): string => (iso ? nyDateTime(iso) : 'unknown')
 
 type Email = {subject: string; text: string; html: string}
 
@@ -114,33 +115,73 @@ export function confirmEmail(w: Pick<Watch, 'fromName' | 'toName'>, token: strin
   }
 }
 
-export function alertEmail(w: Pick<Watch, 'fromName' | 'toName' | 'stopToken'>, outages: AlertOutage[]): Email {
+const tripLink = (w: Pick<Watch, 'fromId' | 'toId' | 'fromName' | 'toName'>): string =>
+  `${SITE_URL}/trip?from=${stationSlug({name: w.fromName, complexId: w.fromId})}&to=${stationSlug({name: w.toName, complexId: w.toId})}`
+type Rider = Pick<Watch, 'fromId' | 'toId' | 'fromName' | 'toName' | 'stopToken'>
+const more = (n: number): string => (n > 1 ? ` and ${n - 1} more` : '')
+const footer = (stop: string): string => `You asked for alerts on this trip. ${link('Stop these alerts', stop)}`
+
+/** One elevator, marked in red. `lines` are HTML. */
+const block = (title: string, lines: string[]): string =>
+  `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px;"><tr><td class="sf-bad" style="border-left:5px solid #9c1a14;padding:2px 0 2px 14px;">` +
+  `<h2 class="sf-ink" style="margin:0 0 4px;font-family:${SANS};font-size:19px;line-height:1.3;font-weight:700;color:#111111;">${esc(title)}</h2>` +
+  `<p class="sf-ink" style="margin:0;font-family:${SANS};font-size:16px;line-height:1.55;color:#111111;">${lines.join('<br>')}</p></td></tr></table>`
+
+export function alertEmail(w: Rider, broken: BrokenTrip[]): Email {
   const route = `${w.fromName} to ${w.toName}`
   const stop = watchLink('stop', w.stopToken)
-  const state = (o: AlertOutage): string => (o.status === 'upcoming' ? `planned out from ${nyTime(o.startsAt)}` : 'is out now')
-  const line = (o: AlertOutage): string =>
+  const trip = tripLink(w)
+  const state = (o: AlertOutage): string => (o.status === 'upcoming' ? `is planned to be out from ${when(o.startsAt)}` : 'is out now')
+  const line = ({outage: o}: BrokenTrip): string =>
     `${o.stationName}: elevator ${o.equipmentNo} ${state(o)}` +
-    ` (${o.reason ?? 'no reason given'}). Expected back ${nyTime(o.estimatedReturnAt)}.` +
+    ` (${o.reason ?? 'no reason given'}). Expected back: ${when(o.estimatedReturnAt)}.` +
     (o.alternativeRoute ? `\nMTA detour: ${o.alternativeRoute}` : '')
-  const block = (o: AlertOutage): string =>
-    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px;"><tr><td class="sf-bad" style="border-left:5px solid #9c1a14;padding:2px 0 2px 14px;">` +
-    `<h2 class="sf-ink" style="margin:0 0 4px;font-family:${SANS};font-size:19px;line-height:1.3;font-weight:700;color:#111111;">${esc(o.stationName)}</h2>` +
-    `<p class="sf-ink" style="margin:0;font-family:${SANS};font-size:16px;line-height:1.55;color:#111111;">Elevator ${esc(o.equipmentNo)} ${esc(state(o))}<br>Reason: ${esc(o.reason ?? 'not given')}<br>Expected back: ${esc(nyTime(o.estimatedReturnAt))}` +
-    (o.alternativeRoute ? `<br><strong>MTA detour:</strong> ${esc(o.alternativeRoute)}` : '') +
-    `</p></td></tr></table>`
-  const first = outages[0]
+  const {next, outage: first} = broken[0]
+  const needs = first.status === 'upcoming' ? 'will be' : 'is'
+  const instead = next.ok
+    ? `Step-free trip while it is out: ${tripSummary(next)}. About ${next.minutes} minutes at midday.`
+    : 'StepFree finds no other step-free subway trip while it is out.'
+  const title = `Elevator ${first.status === 'upcoming' ? 'outage planned' : 'out'} on your trip`
   return {
-    subject: `Elevator out on your route: ${first.stationName}${outages.length > 1 ? ` and ${outages.length - 1} more` : ''}`,
-    text: `An elevator you rely on for ${route} is out of service.\n\n${outages.map(line).join('\n\n')}\n\nPlan a new step-free route: ${SITE_URL}\nCheck mta.info/elevators before you leave.\n\nStop these alerts: ${stop}`,
+    subject: `${title}: ${first.stationName}${more(broken.length)}`,
+    text: `Your trip from ${route} needs an elevator that ${needs} out of service.\n\n${broken.map(line).join('\n\n')}\n\n${instead}\n\nSee the trip now: ${trip}\nCheck mta.info/elevators before you leave.\n\nStop these alerts: ${stop}`,
     html: layout({
-      title: outages.length > 1 ? 'Elevators out on your route' : 'Elevator out on your route',
+      title,
       preheader: `${first.stationName}: elevator ${first.equipmentNo} ${state(first)}.`,
       body:
-        para(`This affects your step-free route <strong>${esc(route)}</strong>.`) +
-        outages.map(block).join('') +
-        button('Plan a new step-free route', SITE_URL) +
+        para(`Your trip from <strong>${esc(route)}</strong> needs an elevator that ${needs} out of service.`) +
+        broken
+          .map(({outage: o}) =>
+            block(o.stationName, [
+              `Elevator ${esc(o.equipmentNo)} ${esc(state(o))}`,
+              `Reason: ${esc(o.reason ?? 'not given')}`,
+              `Expected back: ${esc(when(o.estimatedReturnAt))}`,
+              ...(o.alternativeRoute ? [`<strong>MTA detour:</strong> ${esc(o.alternativeRoute)}`] : []),
+            ]),
+          )
+          .join('') +
+        para(esc(instead)) +
+        button('See the trip now', trip) +
         para('Check mta.info/elevators before you leave.'),
-      footer: `You asked for alerts on this route. ${link('Stop these alerts', stop)}`,
+      footer: footer(stop),
+    }),
+  }
+}
+
+/** Closes the loop on an earlier alert, so riders do not have to keep checking. */
+export function backInServiceEmail(w: Rider, fixed: Array<{equipmentNo: string; stationName: string}>): Email {
+  const route = `${w.fromName} to ${w.toName}`
+  const stop = watchLink('stop', w.stopToken)
+  const trip = tripLink(w)
+  const list = fixed.map((f) => `Elevator ${f.equipmentNo} at ${f.stationName} is back in service.`)
+  return {
+    subject: `Elevator back in service: ${fixed[0].stationName}${more(fixed.length)}`,
+    text: `${list.join('\n')}\n\nSee your trip from ${route}: ${trip}\nCheck mta.info/elevators before you leave.\n\nStop these alerts: ${stop}`,
+    html: layout({
+      title: 'Elevator back in service',
+      preheader: list[0],
+      body: list.map((l) => para(esc(l))).join('') + button('See your trip', trip) + para(`Your trip: <strong>${esc(route)}</strong>. Check mta.info/elevators before you leave.`),
+      footer: footer(stop),
     }),
   }
 }

@@ -1,7 +1,7 @@
 import {z} from 'zod'
-import {findStepFreeRoute} from '@/lib/graph'
 import {loadNetwork} from '@/lib/data'
 import {checkWatchIp, limitKeyEmail, readJsonLimited} from '@/lib/limits'
+import {createPlanner, planTrip} from '@/lib/trip'
 import {confirmEmail, EmailRejectedError, newTokens, normalizeEmail, sendEmail, sha256, watchLink, watchSignupEnabled} from '@/lib/watch'
 import {getWatchDb, getWatchStatus, releaseConfirmation, reserveConfirmation, upsertPendingWatch} from '@/lib/watch-store'
 
@@ -30,11 +30,11 @@ export async function POST(req: Request): Promise<Response> {
   const {fromId, toId} = parsed.data
   const email = normalizeEmail(parsed.data.email)
 
-  const {complexes, outages} = await loadNetwork()
-  const route = findStepFreeRoute(complexes, outages, fromId, toId, new Date())
-  const byId = new Map(complexes.map((c) => [c.complexId, c.name]))
-  if (!route.ok || !byId.has(fromId) || !byId.has(toId)) {
-    return Response.json({ok: false, message: 'There is no step-free route to watch between those stations right now.'}, {status: 422})
+  const network = await loadNetwork()
+  const trip = planTrip(createPlanner(network, new Date()), fromId, toId)
+  const byId = new Map(network.complexes.map((c) => [c.complexId, c.name]))
+  if (!trip.ok || !byId.has(fromId) || !byId.has(toId)) {
+    return Response.json({ok: false, message: 'There is no step-free trip to watch between those stations right now.'}, {status: 422})
   }
 
   const emailHash = sha256(email)
@@ -58,7 +58,7 @@ export async function POST(req: Request): Promise<Response> {
     emailHash,
     tokenHash,
     stopToken,
-    keyComplexes: route.keyComplexes,
+    keyComplexes: [...new Set(trip.places.map((p) => p.complexId))],
     createdAt: new Date(now).toISOString(),
   })
   try {

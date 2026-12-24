@@ -1,5 +1,6 @@
 import {afterEach, describe, expect, it, vi} from 'vitest'
-import {cleanStationName, loadNetwork, matchStation, resolveStation} from './data'
+import {loadNetwork} from './data'
+import {cleanStationName, matchStation, resolveStation} from './stations'
 
 const {fetchNetwork} = vi.hoisted(() => ({fetchNetwork: vi.fn()}))
 vi.mock('@sanity/client', () => ({createClient: () => ({fetch: fetchNetwork})}))
@@ -7,43 +8,43 @@ afterEach(() => fetchNetwork.mockReset())
 
 describe('matchStation', () => {
   it('does not match an empty station query to every station', () => {
-    expect(matchStation([{complexId: '1', name: '1 Av', edges: []}], '  ')).toEqual([])
+    expect(matchStation([{complexId: '1', name: '1 Av'}], '  ')).toEqual([])
   })
   it('prefers an exact station name without including looser matches', () => {
-    const exact = {complexId: '1', name: '72 St', edges: []}
-    expect(matchStation([exact, {complexId: '2', name: '172 St', edges: []}], '72 St')).toEqual([exact])
+    const exact = {complexId: '1', name: '72 St'}
+    expect(matchStation([exact, {complexId: '2', name: '172 St'}], '72 St')).toEqual([exact])
   })
 
   it('keeps stations whose name starts with an exact match, so the rider can choose', () => {
-    const lStop = {complexId: '133', name: 'Atlantic Av', edges: []}
-    const barclays = {complexId: '617', name: 'Atlantic Av/Pacific St', stopNames: ['Atlantic Av-Barclays Ctr'], edges: []}
+    const lStop = {complexId: '133', name: 'Atlantic Av'}
+    const barclays = {complexId: '617', name: 'Atlantic Av/Pacific St', stopNames: ['Atlantic Av-Barclays Ctr']}
     expect(resolveStation([lStop, barclays], 'Atlantic Av')).toEqual({kind: 'ambiguous', candidates: [lStop, barclays]})
   })
 
   it('retains multiple stations with the same name for clarification', () => {
-    const stations = [{complexId: '1', name: '72 St', edges: []}, {complexId: '2', name: '72 St', edges: []}]
+    const stations = [{complexId: '1', name: '72 St'}, {complexId: '2', name: '72 St'}]
     expect(matchStation(stations, '72 St')).toEqual(stations)
   })
 
   it('disambiguates stations with the same name when subway line is included in the query', () => {
-    const qStation = {complexId: '1', name: '72 St', lines: ['Q'], edges: []}
-    const bwayStation = {complexId: '2', name: '72 St', lines: ['1', '2', '3'], edges: []}
+    const qStation = {complexId: '1', name: '72 St', lines: ['Q']}
+    const bwayStation = {complexId: '2', name: '72 St', lines: ['1', '2', '3']}
     expect(matchStation([qStation, bwayStation], '72 St Q')).toEqual([qStation])
     expect(matchStation([qStation, bwayStation], '72 St 1')).toEqual([bwayStation])
   })
 
   it('normalizes common transit contractions like Center -> Ctr', () => {
-    const barclays = {complexId: '617', name: 'Atlantic Av-Barclays Ctr', edges: []}
+    const barclays = {complexId: '617', name: 'Atlantic Av-Barclays Ctr'}
     expect(matchStation([barclays], 'Barclays Center')).toEqual([barclays])
   })
 })
 
 describe('resolveStation', () => {
-  const q = {complexId: '1', name: '72 St', lines: ['Q'], borough: 'M', edges: []}
-  const bway = {complexId: '2', name: '72 St', lines: ['1', '2', '3'], borough: 'M', edges: []}
-  const cpw = {complexId: '3', name: '72 St', lines: ['B', 'C'], borough: 'M', edges: []}
-  const penn = {complexId: '4', name: '34 St-Penn Station', lines: ['A', 'C', 'E'], edges: []}
-  const herald = {complexId: '5', name: '34 St-Herald Sq', lines: ['B', 'D', 'F', 'M'], edges: []}
+  const q = {complexId: '1', name: '72 St', lines: ['Q'], borough: 'M'}
+  const bway = {complexId: '2', name: '72 St', lines: ['1', '2', '3'], borough: 'M'}
+  const cpw = {complexId: '3', name: '72 St', lines: ['B', 'C'], borough: 'M'}
+  const penn = {complexId: '4', name: '34 St-Penn Station', lines: ['A', 'C', 'E']}
+  const herald = {complexId: '5', name: '34 St-Herald Sq', lines: ['B', 'D', 'F', 'M']}
   const all = [q, bway, cpw, penn, herald]
 
   it('asks instead of choosing when several stations share a name', () => {
@@ -69,8 +70,8 @@ describe('resolveStation', () => {
   })
 
   it('finds a complex by the name of a station inside it', () => {
-    const barclays = {complexId: '617', name: 'Atlantic Av/Pacific St', stopNames: ['Atlantic Av-Barclays Ctr'], edges: []}
-    const lStop = {complexId: '133', name: 'Atlantic Av', edges: []}
+    const barclays = {complexId: '617', name: 'Atlantic Av/Pacific St', stopNames: ['Atlantic Av-Barclays Ctr']}
+    const lStop = {complexId: '133', name: 'Atlantic Av'}
     expect(resolveStation([barclays, lStop], 'Barclays Center')).toEqual({kind: 'match', complex: barclays})
     expect(resolveStation([barclays, lStop], 'Atlantic Av-Barclays Ctr')).toEqual({kind: 'match', complex: barclays})
   })
@@ -104,7 +105,7 @@ describe('loadNetwork', () => {
 
   it('cleans station names so "72 St" finds every 72 St', async () => {
     fetchNetwork
-      .mockResolvedValueOnce([{complexId: '313', name: '72 St - Station', edges: []}, {complexId: '160', name: '72 St', edges: []}])
+      .mockResolvedValueOnce([{complexId: '313', name: '72 St - Station'}, {complexId: '160', name: '72 St'}])
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce(new Date().toISOString())
