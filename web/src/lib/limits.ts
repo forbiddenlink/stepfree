@@ -111,23 +111,25 @@ type MessageLike = {role?: string; parts?: PartLike[]}
 const textLength = (m: MessageLike): number =>
   (m.parts ?? []).reduce((n, p) => n + (p.type === 'text' && typeof p.text === 'string' ? p.text.length : 0), 0)
 
-/** Size of every part, text or not. The client sends the whole history, so tool or data parts on assistant messages are client-controlled too. */
-const partsLength = (m: MessageLike): number =>
-  (m.parts ?? []).reduce((n, p) => n + (p.type === 'text' && typeof p.text === 'string' ? p.text.length : JSON.stringify(p).length), 0)
+const TOO_LONG = 'This conversation is too long. Reload the page to start a new chat.'
 
-/** Returns a rider-facing reason when the conversation is too big, else null. */
+/**
+ * Size of what the model will read, tool results included. The client sends the whole history, so all of it is client-controlled.
+ * Measured after conversion: a trip card is about 8,000 characters, but the model gets a short summary of it.
+ */
+export const checkModelSize = (messages: unknown[]): string | null => (JSON.stringify(messages).length > CHAT_LIMITS.maxTotalChars ? TOO_LONG : null)
+
+/** Returns a rider-facing reason when a message is not allowed, else null. */
 export function checkChatSize(messages: MessageLike[]): string | null {
-  if (messages.length > CHAT_LIMITS.maxMessages) return 'Too many messages in this conversation. Start a new chat.'
-  let total = 0
+  if (messages.length > CHAT_LIMITS.maxMessages) return 'Too many messages in this conversation. Reload the page to start a new chat.'
   for (const m of messages) {
     // A rider only types text. Tool, file, or data parts on a user message are an attempt to smuggle size past the text count.
     if (m.role === 'user' && (m.parts ?? []).some((p) => p.type !== 'text')) return 'Unsupported content in message.'
     const n = textLength(m)
     // Assistant replies in history can be long; only a rider-typed message gets the per-message cap.
     if (m.role === 'user' && n > CHAT_LIMITS.maxMessageChars) return 'That message is too long. Shorten it and try again.'
-    total += partsLength(m)
   }
-  return total > CHAT_LIMITS.maxTotalChars ? 'This conversation is too long. Start a new chat.' : null
+  return null
 }
 
 const watchIp = createLimiter({limit: 5, windowMs: HOUR})

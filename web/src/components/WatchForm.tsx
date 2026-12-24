@@ -11,7 +11,7 @@ export function WatchForm({ fromId, toId }: { fromId: string; toId: string }): R
 
   if (state.kind === "sent") {
     return (
-      <p role="status" className="mt-4 rounded-xl border border-line bg-surface p-3.5 text-sm text-ok font-medium">
+      <p role="status" className="border-l-8 border-ok pl-4 text-lg font-bold">
         {state.message}
       </p>
     );
@@ -42,12 +42,12 @@ export function WatchForm({ fromId, toId }: { fromId: string; toId: string }): R
   };
 
   return (
-    <form onSubmit={submit} className="mt-4 border-t border-line/60 pt-4">
-      <label htmlFor={id} className="block text-sm font-bold text-foreground">
+    <form onSubmit={submit} className="border-t-2 border-foreground pt-4">
+      <label htmlFor={id} className="block text-lg font-bold">
         Email me if an elevator on this route breaks
       </label>
-      <p id={`${id}-hint`} className="mt-0.5 text-xs text-muted">
-        One email per outage. You confirm first, and every email has a stop link.
+      <p id={`${id}-hint`} className="mt-0.5 text-muted">
+        One email when it breaks and one when it is back. You confirm first, and every email has a stop link.
       </p>
       <div className="mt-2.5 flex gap-2">
         <input
@@ -56,21 +56,20 @@ export function WatchForm({ fromId, toId }: { fromId: string; toId: string }): R
           required
           autoComplete="email"
           aria-describedby={`${id}-hint`}
-          placeholder="your.email@example.com"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          className="min-h-11 flex-1 rounded-xl border border-line bg-background/80 px-3.5 text-sm focus-visible:outline-2 focus-visible:outline-accent"
+          className="min-h-12 min-w-0 flex-1 rounded-sm border-2 border-foreground bg-surface px-3 text-lg"
         />
         <button
           type="submit"
           disabled={state.kind === "sending"}
-          className="min-h-11 rounded-xl bg-accent-solid px-4 font-semibold text-white transition-opacity disabled:opacity-50 text-sm focus-visible:outline-2 focus-visible:outline-accent"
+          className="min-h-12 rounded-sm bg-accent-solid px-5 text-lg font-extrabold text-white disabled:opacity-60"
         >
           {state.kind === "sending" ? "Sending…" : "Watch"}
         </button>
       </div>
       {state.kind === "error" && (
-        <p role="alert" className="mt-2 text-xs font-semibold text-bad">
+        <p role="alert" className="mt-2 font-bold text-bad">
           {state.message}
         </p>
       )}

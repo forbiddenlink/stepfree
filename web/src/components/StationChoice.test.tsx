@@ -1,9 +1,9 @@
 import {describe, expect, it} from 'vitest'
 import {renderToStaticMarkup} from 'react-dom/server'
-import {ElevatorStatusCard} from './ElevatorStatusCard'
+import {ToolResult} from '@/app/ask/Chat'
 import {choiceMessage, type StationCandidate} from './StationChoice'
 
-const q: StationCandidate = {name: '72 St', complexId: '1', lines: ['Q'], borough: 'Manhattan', label: '72 St (Q in Manhattan)'}
+const q: StationCandidate = {id: '1', slug: '72-st-1', name: '72 St', complexId: '1', lines: ['Q'], borough: 'Manhattan', ada: 'full', label: '72 St (Q in Manhattan)'}
 
 describe('choiceMessage', () => {
   it('names the ambiguous end and carries the exact station id', () => {
@@ -13,12 +13,13 @@ describe('choiceMessage', () => {
   })
 })
 
-describe('station status ambiguity', () => {
-  it('offers candidates instead of reporting "not found"', () => {
-    const html = renderToStaticMarkup(
-      <ElevatorStatusCard status={{ok: false, ambiguous: true, query: '72 St', candidates: [q, {...q, complexId: '2', lines: ['1']}]}} />,
-    )
-    expect(html).toContain('Which “72 St” do you mean?')
-    expect(html).not.toContain('Station not found')
+describe('chat tool results', () => {
+  it('offers same-name stations instead of guessing', () => {
+    const html = renderToStaticMarkup(<ToolResult onSelect={() => {}} output={{ok: false, ambiguous: true, reason: 'x', field: 'from', query: '72 St', candidates: [q, {...q, complexId: '2', ada: 'none', lines: ['1']}]}} />)
+    expect(html).toContain('Which 72 St?')
+    expect(html).toContain('Stairs only')
+  })
+  it('shows the reason when there is no answer', () => {
+    expect(renderToStaticMarkup(<ToolResult onSelect={() => {}} output={{ok: false, reason: 'No station matched "Narnia".'}} />)).toContain('No station matched')
   })
 })

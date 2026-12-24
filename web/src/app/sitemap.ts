@@ -1,20 +1,15 @@
 import type { MetadataRoute } from "next";
+import { loadStations } from "@/lib/data";
+import { stationHref, stationSlug } from "@/lib/stations";
 
 const SITE_URL = "https://stepfree-alpha.vercel.app";
+export const revalidate = 86400;
 
-// /watch is excluded: it only ever renders one rider's confirm/stop link and is
-// already marked noindex on the page itself.
-export default function sitemap(): MetadataRoute.Sitemap {
+// /watch holds one rider's confirm and stop links, and /trip is one page per question. Neither belongs here.
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const stations = await loadStations().catch(() => []);
   return [
-    {
-      url: SITE_URL,
-      changeFrequency: "daily",
-      priority: 1,
-    },
-    {
-      url: `${SITE_URL}/map`,
-      changeFrequency: "daily",
-      priority: 0.8,
-    },
+    ...["", "/out", "/map", "/station", "/ask", "/rights"].map((path) => ({ url: `${SITE_URL}${path}` })),
+    ...stations.map((c) => ({ url: `${SITE_URL}${stationHref(stationSlug(c))}` })),
   ];
 }

@@ -4,24 +4,28 @@ Step-free trips on the New York City subway, with the elevators each trip depend
 
 Live: https://stepfree-alpha.vercel.app (no login). Sanity project `19mt1buh`, public dataset `production`, Studio at https://stepfree.sanity.studio.
 
-StepFree is an agent over MTA elevator data in Sanity. Ask for a trip and it returns a candidate route that names the working ADA elevator it relies on at every boarding, transfer, and exit, checked against the live outage feed. It asks when a station name is ambiguous, answers accessibility policy questions from a Sanity Knowledge Base with source links, and can email a rider when an elevator on a saved route breaks.
+Pick two stations and StepFree plans the trip on the published timetable, using only platforms you can reach without stairs. It names every elevator the trip needs, whether each works now, how often it has worked, and a backup trip that avoids the riskiest one. It also lists every outage, shows how far you can get on a map, and can email you when an elevator on your trip breaks and when it is back.
+
+The planner needs no AI. The Ask page is an agent that calls the same planner, and answers accessibility policy questions from a Sanity Knowledge Base with source links.
 
 ![Architecture](docs/architecture.png)
 
 ## How a route is decided
 
-- The search runs over (station complex, line) pairs using the MTA's "next accessible station" edges (`adaNeighbors`).
+- The search runs over platforms, one per line and direction, on the MTA's published timetable for that day and time.
+- Each platform's access comes from the MTA's elevator listings: which elevators reach it, in which order, and which of them can stand in for each other.
+- An elevator is judged at the time you would reach it, so planned outages later in the trip count.
 - Riding through a station never needs its elevators.
-- Boarding, changing to, or leaving a line at a station is allowed only if a working ADA elevator there is listed for that line. An out elevator blocks the lines it serves. An out elevator with unknown lines blocks the whole station.
-- Stations without full ADA status are never used to board, alight, or transfer.
+- A station that is step-free in one direction only is used in that direction only.
+- When the listings do not say how to reach a platform, StepFree says so and does not route through it.
 - Outage data older than an hour, or with an unknown refresh time, is refused.
-- Results are labeled candidate routes: the data does not describe passages between platforms inside a station.
 
-Code: [web/src/lib/graph.ts](web/src/lib/graph.ts), station matching in [web/src/lib/data.ts](web/src/lib/data.ts), agent in [web/src/app/api/chat/route.ts](web/src/app/api/chat/route.ts).
+Code: search in [web/src/lib/trip.ts](web/src/lib/trip.ts), platform access in [web/src/lib/access.ts](web/src/lib/access.ts), the answer both the page and the agent use in [web/src/lib/report.ts](web/src/lib/report.ts), agent in [web/src/app/api/chat/route.ts](web/src/app/api/chat/route.ts).
 
 ## Layout
 
-- `web/` Next.js app, agent, route and station tools
+- `web/` Next.js app, trip planner, agent
+- `scripts/` `build-schedule.ts` rebuilds the timetable and map files in `web/src/data/`
 - `studio/` Sanity Studio and schema
 - `ingest/` MTA feed loaders; `outages.ts` runs every 15 minutes in [.github/workflows/outages.yml](.github/workflows/outages.yml)
 - `eval/` live evaluation cases and runner
@@ -62,6 +66,7 @@ The eval sends every case in `eval/cases.json` to the live app, paced for its ra
 
 - MTA elevator and escalator equipment and outage feeds (`api-endpoint.mta.info`)
 - MTA subway stations and elevator availability datasets (data.ny.gov)
+- MTA static subway timetable (GTFS) and live service alerts
 - mta.info accessibility pages and the 2022 ADA settlement agreement (CIDNY v. MTA), in the Knowledge Base
 
 Not affiliated with the MTA. Always check mta.info/elevators before you travel.

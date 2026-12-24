@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest'
-import {CHAT_LIMITS, checkChatSize, clientIp, confirmDecision, createLimiter, limitKeyEmail, readJsonLimited} from './limits'
+import {CHAT_LIMITS, checkChatSize, checkModelSize, clientIp, confirmDecision, createLimiter, limitKeyEmail, readJsonLimited} from './limits'
 
 const H = 3_600_000
 const now = Date.parse('2026-10-13T12:00:00Z')
@@ -81,17 +81,17 @@ describe('checkChatSize', () => {
   it('rejects when total characters exceed the cap', () => {
     const each = 'y'.repeat(CHAT_LIMITS.maxMessageChars)
     const many = Array.from({length: Math.ceil(CHAT_LIMITS.maxTotalChars / CHAT_LIMITS.maxMessageChars) + 1}, () => msg('user', each))
-    expect(checkChatSize(many)).toMatch(/too long/i)
+    expect(checkModelSize(many)).toMatch(/too long/i)
   })
 
   it('counts assistant text toward the total, since the client supplies the history', () => {
     const big = 'z'.repeat(CHAT_LIMITS.maxTotalChars + 1)
-    expect(checkChatSize([msg('assistant', big), msg('user', 'hi')])).toMatch(/too long/i)
+    expect(checkModelSize([msg('assistant', big), msg('user', 'hi')])).toMatch(/too long/i)
   })
 
-  it('counts non-text parts on assistant messages toward the total', () => {
+  it('counts tool results toward the total', () => {
     const tool = {role: 'assistant', parts: [{type: 'tool-lookup', output: 'q'.repeat(CHAT_LIMITS.maxTotalChars + 1)}]}
-    expect(checkChatSize([tool as never, msg('user', 'hi')])).toMatch(/too long/i)
+    expect(checkModelSize([tool, msg('user', 'hi')])).toMatch(/too long/i)
   })
 
   it('rejects too many messages', () => {
