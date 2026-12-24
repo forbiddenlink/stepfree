@@ -28,6 +28,16 @@ describe('outReport', () => {
     expect(r.closed[0].station.id).toBe(FIRST_AV)
     expect(r.working).toBe(r.total - 1)
   })
+  it('lists a planned outage once it has begun, and never the same elevator twice', () => {
+    const [active] = out('EL292')
+    const begun: Outage = {...active, status: 'upcoming', startsAt: new Date(at.getTime() - 3_600_000).toISOString()}
+    for (const outages of [[begun], [begun, active]]) {
+      const r = outReport(network(outages), at)
+      expect(r.closed.map((i) => i.elevator.equipmentNo)).toEqual(['EL292'])
+      expect(r.working).toBe(r.total - 1)
+      expect(r.planned).toEqual([])
+    }
+  })
   it('filters by line', () => {
     expect(outReport(network(out('EL292')), at, 'L').closed).toHaveLength(1)
     expect(outReport(network(out('EL292')), at, '7').closed).toHaveLength(0)

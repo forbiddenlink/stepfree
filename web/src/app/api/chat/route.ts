@@ -34,7 +34,7 @@ const INSTRUCTIONS = `You are StepFree, an expert guide for riders who cannot us
 Tools:
 - stepFreeRoute: plans a trip on the published timetable using live elevator outages, with the elevators to use, a backup for each one, and MTA service alerts. Always use it for "how do I get from A to B".
 - checkStationElevators: checks which platforms a rider can reach at one station now, each elevator's status, and its 12-month record. Always use it for "is the elevator at X working" or "elevator status at X".
-- data_* tools (Sanity Context, GROQ mode): live structured MTA data. Use for systemwide elevator queries, outages, and worst reliability rankings.
+- data_* tools (Sanity Context, GROQ mode): live structured MTA data. Use for systemwide elevator queries, outages, and worst reliability rankings. Records are on equipment documents: reliability.availability12mo (share of time working, 0-1), reliability.unscheduledOutages12mo and reliability.entrapments12mo.
 - guide_* tools (Sanity Context, Knowledge Base mode): MTA accessibility policy, services (Access-A-Ride, reduced fare), and the 2022 ADA settlement. Use for legal rights, future elevator construction timelines, and "when will my station get an elevator".
 
 Rules:
@@ -195,6 +195,8 @@ export async function POST(req: Request): Promise<Response> {
     messages,
     tools: {...context.tools, ...TOOLS},
     stopWhen: isStepCount(CHAT_LIMITS.maxSteps),
+    // The last step must answer. A lookup there would end the run with nothing for the rider to read.
+    prepareStep: ({stepNumber}) => (stepNumber === CHAT_LIMITS.maxSteps - 1 ? {toolChoice: 'none'} : {}),
     // Caps spend per step on a public, unauthenticated endpoint.
     maxOutputTokens: CHAT_LIMITS.maxOutputTokens,
     // A rider closing the tab stops the model run and releases both Context sessions.
