@@ -14,6 +14,16 @@ export function nyDateTime(iso: string, now: Date = new Date()): string {
   return `${d.toLocaleDateString('en-US', {timeZone: NY, month: 'short', day: 'numeric', ...(year && {year: 'numeric'})})}, ${nyTime(iso)}`
 }
 
+const UTC_TIME = /\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})(?!\w)/g
+
+/** Rewrites every full timestamp inside a value as New York time. Plain dates have no time zone, so they stay as they are. */
+export function withNyTimes(value: unknown, now: Date = new Date()): unknown {
+  if (typeof value === 'string') return value.replace(UTC_TIME, (iso) => (Number.isNaN(Date.parse(iso)) ? iso : nyDateTime(iso, now)))
+  if (Array.isArray(value)) return value.map((v) => withNyTimes(v, now))
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, withNyTimes(v, now)]))
+  return value
+}
+
 /** The time alone when it is today, otherwise the date too. */
 export const nyWhen = (iso: string, now: Date = new Date()): string => (day(new Date(iso)) === day(now) ? nyTime(iso) : nyDateTime(iso, now))
 
