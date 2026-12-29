@@ -2,9 +2,16 @@ import {afterEach, describe, expect, it, vi} from 'vitest'
 import {loadNetwork} from './data'
 import {cleanStationName, matchStation, resolveStation} from './stations'
 
-const {fetchNetwork} = vi.hoisted(() => ({fetchNetwork: vi.fn()}))
+const {fetchNetwork, cached} = vi.hoisted(() => ({fetchNetwork: vi.fn(), cached: {entry: undefined as unknown}}))
+// Stands in for the Next cache: returns the stored entry when a test sets one, however old it is.
+vi.mock('next/cache', () => ({
+  unstable_cache: (load: (...args: unknown[]) => Promise<unknown>) => async (...args: unknown[]) => cached.entry ?? load(...args),
+}))
 vi.mock('@sanity/client', () => ({createClient: () => ({fetch: fetchNetwork})}))
-afterEach(() => fetchNetwork.mockReset())
+afterEach(() => {
+  fetchNetwork.mockReset()
+  cached.entry = undefined
+})
 
 describe('matchStation', () => {
   it('does not match an empty station query to every station', () => {
@@ -126,6 +133,30 @@ describe('loadNetwork', () => {
 
   it('refuses routing data with an unknown refresh time', async () => {
     snapshot(null)
+    await expect(loadNetwork()).rejects.toThrow('outage data')
+  })
+
+  const stored = (minutesAgo: number): void => {
+    const then = new Date(Date.now() - minutesAgo * 60_000).toISOString()
+    cached.entry = {complexes: [], outages: [], equipment: [], sourceUpdatedAt: then, fetchedAt: then}
+  }
+
+  it('answers from the shared copy without asking Sanity again', async () => {
+    stored(4)
+    await loadNetwork()
+    expect(fetchNetwork).not.toHaveBeenCalled()
+  })
+
+  it('reads fresh data when the shared copy is left over from a quiet spell', async () => {
+    stored(180)
+    const updatedAt = new Date().toISOString()
+    snapshot(updatedAt)
+    expect(await loadNetwork()).toMatchObject({sourceUpdatedAt: updatedAt})
+  })
+
+  it('still refuses when the shared copy is recent but the feed behind it is not', async () => {
+    stored(4)
+    cached.entry = {...(cached.entry as object), sourceUpdatedAt: new Date(Date.now() - 61 * 60_000).toISOString()}
     await expect(loadNetwork()).rejects.toThrow('outage data')
   })
 })
