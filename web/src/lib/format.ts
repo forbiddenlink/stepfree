@@ -45,5 +45,7 @@ export function fromNyLocal(value: string): Date | null {
   // New York is four or five hours behind; try the offset at that moment, then again in case it straddles a clock change.
   let at = wall
   for (let i = 0; i < 2; i++) at += wall - Date.parse(`${toNyLocal(new Date(at))}:00Z`)
-  return new Date(at)
+  // A time the clock skips, or a date like February 29 in a common year, reads back as a different time.
+  const result = new Date(at)
+  return toNyLocal(result) === value ? result : null
 }

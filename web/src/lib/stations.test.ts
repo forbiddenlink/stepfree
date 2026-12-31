@@ -38,6 +38,12 @@ describe('New York time', () => {
     expect(fromNyLocal('2027-07-01T00:30')?.toISOString()).toBe('2027-07-01T04:30:00.000Z')
     expect(toNyLocal(new Date('2026-12-24T21:05:00Z'))).toBe('2026-12-24T16:05')
   })
+  it('refuses times the clock skips and dates that do not exist', () => {
+    expect(fromNyLocal('2027-03-14T02:30')).toBeNull()
+    expect(fromNyLocal('2027-02-29T12:00')).toBeNull()
+    expect(fromNyLocal('2027-03-14T03:00')?.toISOString()).toBe('2027-03-14T07:00:00.000Z')
+    expect(fromNyLocal('2027-11-07T01:30')).not.toBeNull()
+  })
   it('refuses nonsense', () => {
     for (const s of ['', 'now', '2026-13-40T99:99', '2026-12-24']) expect(fromNyLocal(s)).toBeNull()
   })
