@@ -36,6 +36,15 @@ describe('outage feed freshness', () => {
     },
   )
 
+  it('reports a lasting outage once an hour, while every check still fails', async () => {
+    fetchTimestamp.mockResolvedValue(null)
+    for (const minute of ['07', '22', '37', '52']) {
+      vi.setSystemTime(new Date(`2026-11-20T12:${minute}:00Z`))
+      expect((await GET(request)).status).toBe(503)
+    }
+    expect(captureMessage).toHaveBeenCalledOnce()
+  })
+
   it('alerts if the ingest record cannot be read', async () => {
     fetchTimestamp.mockRejectedValue(new Error('unavailable'))
     expect((await GET(request)).status).toBe(503)

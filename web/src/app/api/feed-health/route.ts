@@ -20,7 +20,11 @@ export async function GET(request: Request): Promise<Response> {
   const age = finishedAt ? Date.now() - Date.parse(finishedAt) : NaN
   if (age >= 0 && age <= allowance) return new Response(null, {status: 204})
 
-  captureMessage('StepFree outage feed freshness check failed', 'error')
-  await flush(2000)
+  // The cron runs every 15 minutes. Report once an hour, or one long outage (96 events a day) uses
+  // up the Sentry quota that every app shares.
+  if (new Date().getUTCMinutes() < 15) {
+    captureMessage('StepFree outage feed freshness check failed', 'error')
+    await flush(2000)
+  }
   return new Response(null, {status: 503})
 }
