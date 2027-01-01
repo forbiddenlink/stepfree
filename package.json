@@ -2,7 +2,7 @@
   "name": "stepfree",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@10.34.9",
+  "packageManager": "pnpm@10.34.10",
   "scripts": {
     "ingest:static": "tsx --env-file=.env.local ingest/static.ts",
     "ingest:outages": "tsx --env-file=.env.local ingest/outages.ts",
@@ -20,10 +20,10 @@
     "postgres": "^4.2.0"
   },
   "devDependencies": {
-    "@modelcontextprotocol/sdk": "1.32.2",
-    "@types/node": "26.6.6",
-    "tsx": "4.23.15",
-    "typescript": "7.0.2",
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "@types/node": "26.6.12",
+    "tsx": "4.23.16",
+    "typescript": "7.1.2",
     "zod": "4.6.7"
   },
   "pnpm": {
