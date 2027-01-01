@@ -43,3 +43,33 @@ describe('MarkdownText same-origin links', () => {
     expect(html).not.toContain('href="//evil.example"')
   })
 })
+
+describe('MarkdownText tables', () => {
+  const table = '| Station | Elevator |\n|---|:---:|\n| **Union Sq** | EL217 |\n| Canal St | EL340 |'
+
+  it('renders a pipe table as a table', () => {
+    const html = renderToStaticMarkup(<MarkdownText content={table} />)
+    expect(html.match(/<th[ >]/g)).toHaveLength(2)
+    expect(html.match(/<td[ >]/g)).toHaveLength(4)
+    expect(html).toContain('Union Sq</strong>')
+    expect(html).not.toContain('|')
+  })
+
+  it('keeps a line written directly above or below the table', () => {
+    const html = renderToStaticMarkup(<MarkdownText content={`Out now:\n${table}\nCheck before you go.`} />)
+    expect(html).toContain('<p class="leading-relaxed">Out now:</p>')
+    expect(html).toContain('<table')
+    expect(html).toContain('<p class="leading-relaxed">Check before you go.</p>')
+  })
+
+  it('fills a short row and keeps an escaped pipe', () => {
+    const html = renderToStaticMarkup(<MarkdownText content={'| A | B |\n|---|---|\n| x \\| y |'} />)
+    expect(html.match(/<td[ >]/g)).toHaveLength(2)
+    expect(html).toContain('x | y')
+  })
+
+  it('leaves a sentence with a pipe alone', () => {
+    const html = renderToStaticMarkup(<MarkdownText content={'Use A | B here.\nThen go.'} />)
+    expect(html).not.toContain('<table')
+  })
+})
