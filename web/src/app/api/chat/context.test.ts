@@ -84,3 +84,32 @@ describe('output cap', () => {
     expect(options.maxOutputTokens).toBe(1_000)
   })
 })
+
+describe('times from the data tools', () => {
+  type Tools = Record<string, {execute: (args: unknown, options: unknown) => Promise<unknown>}>
+  const toolsFor = async (name: string, text: string): Promise<Tools> => {
+    vi.stubEnv('SANITY_CONTEXT_TOKEN', 'test')
+    createMCPClient.mockResolvedValue({tools: async () => ({[name]: {execute: async () => ({content: [{type: 'text', text}]})}}), close})
+    streamText.mockReturnValue({stream: new ReadableStream()})
+    await POST(ask())
+    return (streamText.mock.calls[0][0] as {tools: Tools}).tools
+  }
+
+  it('reach the model already in New York time', async () => {
+    const tools = await toolsFor('groq_query', '{"outageStart":"2024-07-01T02:30:00Z","recordTo":"2024-07-01"}')
+    expect(await tools.data_groq_query.execute({}, {})).toEqual({
+      content: [{type: 'text', text: '{"outageStart":"Jun 30, 2024, 10:30 PM","recordTo":"2024-07-01"}'}],
+    })
+  })
+
+  it('leaves the schema text alone, since it shows how to write a query', async () => {
+    const text = 'Example: *[start > "2024-07-01T02:30:00Z"]'
+    const tools = await toolsFor('initial_context', text)
+    expect(await tools.data_initial_context.execute({}, {})).toEqual({content: [{type: 'text', text}]})
+  })
+
+  it('no longer asks the model to convert them', async () => {
+    await toolsFor('groq_query', '')
+    expect((streamText.mock.calls[0][0] as {instructions: string}).instructions).not.toContain('Convert them')
+  })
+})

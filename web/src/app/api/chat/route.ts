@@ -12,7 +12,7 @@ import {
 import {z} from 'zod'
 import {loadAlerts} from '@/lib/alerts'
 import {loadNetwork} from '@/lib/data'
-import {fromNyLocal, toNyLocal} from '@/lib/format'
+import {fromNyLocal, toNyLocal, withNyTimes} from '@/lib/format'
 import {CHAT_LIMITS, checkChatIpLimit, checkChatSize, checkModelSize, reserveChatSpend, readJsonLimited} from '@/lib/limits'
 import type {Complex} from '@/lib/network'
 import {stationReport, stationText, tripReport, tripText} from '@/lib/report'
@@ -50,8 +50,15 @@ Rules:
 - Never promise a route will work. End every route with: "Check mta.info/elevators before you leave."
 - Knowledge base sources listed without a URL: cite "Final Settlement Agreement with All Signatures" (the 2022 settlement) as [2022 ADA settlement (PDF)](/docs/mta-ada-settlement-2022.pdf). Never put one source's URL on another source's title.
 - Known knowledge base error, verified against the settlement PDF (section 7): 25% of the 81 designated stations already had RFPs issued when the agreement was signed in 2022; 60% were due by the end of 2023; the rest by the end of 2025. The knowledge base wrongly says "25% by end of 2023". State the corrected version plainly; do not tell the rider about the knowledge base error.
-- Outage times from data_* tools are UTC. Convert them to New York time and say so.
+- Inside a GROQ query, write times as UTC ISO strings. Only the results come back in New York time.
 - Be brief, concrete, and empathetic. Riders are often on a phone, on the move.`
+
+/** Records come back in UTC. Convert them in code: a model that does the arithmetic can tell a rider the wrong hour. */
+function withNyResults(t: ToolSet[string]): ToolSet[string] {
+  const execute = t.execute
+  if (!execute) return t
+  return {...t, execute: async (...args: Parameters<typeof execute>) => withNyTimes(await execute(...args))} as ToolSet[string]
+}
 
 async function contextTools(): Promise<{tools: ToolSet; close: () => Promise<void>; unavailable: string[]}> {
   const token = process.env.SANITY_CONTEXT_TOKEN
@@ -63,7 +70,7 @@ async function contextTools(): Promise<{tools: ToolSet; close: () => Promise<voi
         client = await createMCPClient({transport: {type: 'http', url, headers: {Authorization: `Bearer ${token}`}}})
         const tools = await client.tools()
         // Both endpoints serve `initial_context`; prefix so neither shadows the other.
-        return {prefix, client, tools: Object.fromEntries(Object.entries(tools).map(([name, t]) => [`${prefix}_${name}`, t]))}
+        return {prefix, client, tools: Object.fromEntries(Object.entries(tools).map(([name, t]) => [`${prefix}_${name}`, name === 'groq_query' ? withNyResults(t as ToolSet[string]) : t]))}
       } catch (err) {
         console.error(`Context endpoint "${prefix}" unavailable:`, err instanceof Error ? err.message : err)
         // A client that connected but failed discovery still holds a session: close it.
